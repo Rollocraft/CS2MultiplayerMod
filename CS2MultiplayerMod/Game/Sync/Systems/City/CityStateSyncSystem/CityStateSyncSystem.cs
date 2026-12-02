@@ -81,6 +81,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             // No population channel (id 2 retired): the HUD count is each peer's own simulation output.
             Register(new XpStateChannel());
             Register(new MilestoneStateChannel());
+            // Park type Exp and levels (1.7.0) unlock attractions; the host's visitors decide them.
+            Register(new ParkLevelStateChannel());
             Register(new DevTreePointsStateChannel());
             Register(new TourismStateChannel());
             Register(new StatisticsStateChannel());
