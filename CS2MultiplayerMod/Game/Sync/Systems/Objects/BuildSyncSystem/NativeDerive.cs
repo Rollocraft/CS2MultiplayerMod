@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Reflection;
 using Game.Common;
 using Game.Tools;
@@ -26,10 +27,21 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         }
 
         private static MethodInfo _createDefinitionsMethod;
+        private static ParameterInfo[] _createDefinitionsParameters;
         private static FieldInfo _randomSeedValueField;
         private static bool _deriveReflectionResolved;
-        private static readonly System.Collections.Generic.Dictionary<System.Type, FieldInfo>
-            _toolSeedFields = new System.Collections.Generic.Dictionary<System.Type, FieldInfo>();
+        private static readonly Dictionary<System.Type, FieldInfo> _toolSeedFields =
+            new Dictionary<System.Type, FieldInfo>();
+
+        // Bound by name: game patches insert arguments (1.6.2 overrides, 1.7.0 tree age), so the count drifts.
+        // An argument outside this set is new and unreviewed, so the generator is not driven at all.
+        private static readonly HashSet<string> KnownCreateDefinitionsParameters = new HashSet<string>
+        {
+            "objectPrefab", "transformPrefab", "brushPrefab", "owner", "original", "laneEditor", "theme",
+            "controlPoints", "attachmentPrefab", "editorMode", "lefthandTraffic", "removing", "stamping",
+            "brushSize", "brushAngle", "brushStrength", "distance", "deltaTime", "randomSeed", "snap",
+            "ageMask", "randomizeAge", "age", "decorationMode", "overrides", "inputDeps",
+        };
 
         private ObjectToolSystem _objectToolSystem;
         private UpgradeToolSystem _upgradeToolSystem;
@@ -84,41 +96,41 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             // The game's own definition generator; a future rename degrades to the reduced paths.
             _createDefinitionsMethod = typeof(ObjectToolBaseSystem).GetMethod("CreateDefinitions",
                 BindingFlags.Instance | BindingFlags.NonPublic);
-            _createDefinitionsTakesOverrides = false;
+            string unknownParameter = null;
             if (_createDefinitionsMethod != null)
             {
-                int parameters = _createDefinitionsMethod.GetParameters().Length;
-                _createDefinitionsTakesOverrides = parameters == CreateDefinitionsArgumentCount + 1;
-                if (parameters != CreateDefinitionsArgumentCount && !_createDefinitionsTakesOverrides)
-                    _createDefinitionsMethod = null;
+                _createDefinitionsParameters = _createDefinitionsMethod.GetParameters();
+                foreach (ParameterInfo parameter in _createDefinitionsParameters)
+                    if (!KnownCreateDefinitionsParameters.Contains(parameter.Name))
+                        unknownParameter = parameter.Name;
+                if (unknownParameter != null) _createDefinitionsMethod = null;
             }
             _randomSeedValueField = typeof(RandomSeed).GetField("m_Seed",
                 BindingFlags.Instance | BindingFlags.NonPublic);
 
             if (_createDefinitionsMethod == null || _randomSeedValueField == null)
                 SyncLog.Warn(LogTopic.Buildings,
-                    "BuildSync: the game's object definition generator is not " +
-                    "reachable; upgrades and building moves fall back to reduced replication.");
+                    "BuildSync: the game's object definition generator is not reachable" +
+                    (unknownParameter != null ? " (new argument '" + unknownParameter + "')" : "") +
+                    "; upgrades and building moves fall back to reduced replication.");
             return _createDefinitionsMethod != null && _randomSeedValueField != null;
         }
 
-        // Game 1.6.2 added a placement-overrides argument; bind to whichever signature exists.
-        private const int CreateDefinitionsArgumentCount = 23;
-
-        private static bool _createDefinitionsTakesOverrides;
-
-        // Isolated: the JIT resolves every type a method names when compiling it.
-        [System.Runtime.CompilerServices.MethodImpl(
-            System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        private static object EmptyPlacementOverrides() => default(PlacementOverrides);
-
-        /// <summary>Drops the second-to-last (overrides) slot for a build that predates it.</summary>
-        private static object[] TrimOverridesArgument(object[] arguments)
+        /// <summary>
+        /// Orders the named values into this build's signature; an omitted argument takes its type's default,
+        /// so a type that only newer builds have (PlacementOverrides) is never named here.
+        /// </summary>
+        private static object[] BindCreateDefinitionsArguments(Dictionary<string, object> values)
         {
-            var trimmed = new object[arguments.Length - 1];
-            System.Array.Copy(arguments, trimmed, arguments.Length - 2);
-            trimmed[trimmed.Length - 1] = arguments[arguments.Length - 1];
-            return trimmed;
+            var arguments = new object[_createDefinitionsParameters.Length];
+            for (int i = 0; i < arguments.Length; i++)
+            {
+                ParameterInfo parameter = _createDefinitionsParameters[i];
+                if (!values.TryGetValue(parameter.Name, out arguments[i]) &&
+                    parameter.ParameterType.IsValueType)
+                    arguments[i] = System.Activator.CreateInstance(parameter.ParameterType);
+            }
+            return arguments;
         }
 
         private static FieldInfo ToolSeedField(System.Type toolType)
@@ -182,35 +194,24 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     m_Elevation = elevation,
                 });
 
-                var arguments = new object[]
+                // Everything omitted stays default: no brush, a single placement (distance 0), no editor
+                // staging overrides, no decoration mode.
+                object[] arguments = BindCreateDefinitionsArguments(new Dictionary<string, object>
                 {
-                    objectPrefab,                               // objectPrefab
-                    Entity.Null,                                // transformPrefab
-                    Entity.Null,                                // brushPrefab
-                    owner,                                      // owner (the building being upgraded)
-                    original,                                   // original (the object being moved)
-                    Entity.Null,                                // laneEditor (editor only)
-                    _cityConfig != null ? _cityConfig.defaultTheme : Entity.Null,
-                    controlPoints,
-                    default(NativeReference<ObjectToolBaseSystem.AttachmentData>),
-                    false,                                      // editorMode
-                    _cityConfig != null && _cityConfig.leftHandTraffic,
-                    false,                                      // removing
+                    { "objectPrefab", objectPrefab },
+                    { "owner", owner },                         // the building being upgraded
+                    { "original", original },                   // the object being moved
+                    { "theme", _cityConfig != null ? _cityConfig.defaultTheme : Entity.Null },
+                    { "controlPoints", controlPoints },
+                    { "lefthandTraffic", _cityConfig != null && _cityConfig.leftHandTraffic },
                     // Stamping omits the stamp root and expands its graph, as the local tool does.
-                    stamping,
-                    0f, 0f, 0f,                                 // brush size/angle/strength
-                    0f,                                         // distance (0 = single placement)
-                    0f,                                         // deltaTime (creature spawning only)
-                    MakeRandomSeed(toolSeed),
-                    Snap.None,
-                    AgeMask.Sapling,
-                    false,                                      // decorationMode
-                    // Editor staging values; a replicated placement has none.
-                    _createDefinitionsTakesOverrides ? EmptyPlacementOverrides() : null,
-                    default(JobHandle),
-                };
-                if (!_createDefinitionsTakesOverrides)
-                    arguments = TrimOverridesArgument(arguments);
+                    { "stamping", stamping },
+                    { "randomSeed", MakeRandomSeed(toolSeed) },
+                    { "snap", Snap.None },
+                    { "ageMask", AgeMask.Sapling },
+                    // 1.7.0: false would plant every sub-tree at exactly "age".
+                    { "randomizeAge", true },
+                });
 
                 object handle = _createDefinitionsMethod.Invoke(tool, arguments);
                 if (handle is JobHandle) ((JobHandle)handle).Complete();
