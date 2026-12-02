@@ -100,5 +100,19 @@ namespace CS2MultiplayerMod.Game.Sync.Infrastructure
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void WriteLayer(EntityManager em, Entity definition, byte layer) =>
             em.AddComponentData(definition, new SurfaceLayerData((SurfaceLayer)layer));
+
+        /// <summary>True when no color is asked for, or the edge already carries exactly this one.</summary>
+        internal static bool EdgeHasColor(EntityManager em, Entity edge, float[] color) =>
+            color == null || (HasNetPlacementColor && EdgeColorEquals(em, edge, color));
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool EdgeColorEquals(EntityManager em, Entity edge, float[] color)
+        {
+            if (!em.HasComponent<global::Game.Net.NetCustomColorVariation>(edge)) return false;
+            float[] current = ToFloats(em.GetComponentData<global::Game.Net.NetCustomColorVariation>(edge).m_ColorSet);
+            for (int i = 0; i < current.Length; i++)
+                if (current[i] != color[i]) return false;
+            return true;
+        }
     }
 }

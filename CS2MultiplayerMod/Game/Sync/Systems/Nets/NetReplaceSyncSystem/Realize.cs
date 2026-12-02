@@ -194,7 +194,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                                 : MathUtils.Cut(targets[t].newCurve, new float2(lo, hi));
 
                         if (curPrefab == targets[t].newPrefab && !invert &&
-                            BothEndsOnCurve(liveCurve, targets[t].newCurve)) break;
+                            BothEndsOnCurve(liveCurve, targets[t].newCurve) &&
+                            Game17Types.EdgeHasColor(EntityManager, live, targets[t].cmd.CustomColor)) break;
 
                         pending.Add((live, liveCurve, course, invert, t));
                         break;
@@ -223,7 +224,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 for (int i = 0; i < pending.Count; i++)
                 {
                     (Entity live, Bezier4x3 liveCurve, Bezier4x3 course, bool invert, int t) = pending[i];
-                    if (!CreateReplaceDef(live, targets[t].newPrefab, invert, course)) continue; // gone/invalid this frame
+                    if (!CreateReplaceDef(live, targets[t].newPrefab, invert, course,
+                            targets[t].cmd.CustomColor)) continue; // gone/invalid this frame
                     // Post-commit state, so the commit's Updated tag is not echoed.
                     _edgeBaseline[live] = new EdgeBaseline
                     {
@@ -266,18 +268,18 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         /// moves the edge. With <paramref name="invert"/> the tool's flip recipe is mirrored. ApplyNetSystem
         /// rewrites the edge in place, keeping its upgrades. False if the edge or its geometry is gone.
         /// </summary>
-        private bool CreateReplaceDef(Entity edge, Entity newPrefab, bool invert, Bezier4x3 curve) =>
-            CreateReplaceDefEntity(edge, newPrefab, invert, curve) != Entity.Null;
+        private bool CreateReplaceDef(Entity edge, Entity newPrefab, bool invert, Bezier4x3 curve,
+            float[] color) => CreateReplaceDefEntity(edge, newPrefab, invert, curve, color) != Entity.Null;
 
         /// <summary>Add a replacement definition to a caller-owned atomic net transaction.</summary>
         internal Entity CreateAtomicReplaceDef(Entity edge, Entity newPrefab, bool invert,
-            Bezier4x3 curve) => CreateReplaceDefEntity(edge, newPrefab, invert, curve);
+            Bezier4x3 curve, float[] color) => CreateReplaceDefEntity(edge, newPrefab, invert, curve, color);
 
         internal void AdoptAtomicReplacement(Entity edge, Entity newPrefab, Bezier4x3 curve) =>
             _edgeBaseline[edge] = new EdgeBaseline { Prefab = newPrefab, Curve = curve };
 
         private Entity CreateReplaceDefEntity(Entity edge, Entity newPrefab, bool invert,
-            Bezier4x3 curve)
+            Bezier4x3 curve, float[] color = null)
         {
             if (!EntityManager.Exists(edge) || EntityManager.HasComponent<Deleted>(edge)) return Entity.Null;
             if (!EntityManager.HasComponent<Curve>(edge) || !EntityManager.HasComponent<Edge>(edge)) return Entity.Null;
@@ -329,6 +331,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                         m_Flags = CoursePosFlags.IsLast,
                     },
                 });
+                Game17Types.WriteNetPlacementColor(EntityManager, def, color);
                 EntityManager.AddComponent<Updated>(def);
                 // Consumed this frame, swept at frame end.
                 EntityManager.AddComponent<Deleted>(def);

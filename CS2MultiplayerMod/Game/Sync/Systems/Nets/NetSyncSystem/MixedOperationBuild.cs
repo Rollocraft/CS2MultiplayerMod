@@ -68,7 +68,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                         {
                             MixedReplaceAction action = itemReplacements[i];
                             Entity definition = replaceSync.CreateAtomicReplaceDef(action.Edge,
-                                action.NewPrefab, action.Invert, action.Course);
+                                action.NewPrefab, action.Invert, action.Course, action.Color);
                             if (definition == Entity.Null)
                                 throw new System.InvalidOperationException(
                                     "a preflighted replacement target vanished");

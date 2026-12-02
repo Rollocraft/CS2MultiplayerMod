@@ -28,6 +28,8 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public float OldDx, OldDy, OldDz;
         // Direct mod geometry only matches the exact pre-edit edge, never a nearby road.
         public bool ExactGeometry;
+        /// <summary>The replacing tool's custom color (1.7.0 fences); null keeps the edge's own.</summary>
+        public float[] CustomColor;
 
         public ushort CommandId => Id;
 
@@ -43,6 +45,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             writer.WriteFloat(OldCx); writer.WriteFloat(OldCy); writer.WriteFloat(OldCz);
             writer.WriteFloat(OldDx); writer.WriteFloat(OldDy); writer.WriteFloat(OldDz);
             writer.WriteBool(ExactGeometry);
+            NetPlacementCommand.WriteCustomColor(writer, CustomColor);
         }
 
         public void Read(NetworkReader reader)
@@ -57,6 +60,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             OldCx = WireGuard.ReadCoordinate(reader); OldCy = WireGuard.ReadCoordinate(reader); OldCz = WireGuard.ReadCoordinate(reader);
             OldDx = WireGuard.ReadCoordinate(reader); OldDy = WireGuard.ReadCoordinate(reader); OldDz = WireGuard.ReadCoordinate(reader);
             ExactGeometry = reader.ReadBool();
+            CustomColor = NetPlacementCommand.ReadCustomColor(reader);
         }
 
         public byte[] Encode()

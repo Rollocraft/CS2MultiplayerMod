@@ -88,6 +88,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                         CaptureMixedMutationCommand(definition, course, out string unrepresentable);
                     if (mutation != null)
                     {
+                        if (mutation.Replace != null)
+                            mutation.Replace.CustomColor = Game17Types.ReadNetPlacementColor(EntityManager, entity);
                         mixed.Add(mutation);
                         mutations++;
                     }
