@@ -78,8 +78,9 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 None = SyncQuery.ReadOnly<Temp, Deleted>(),
             });
 
+            InitializeOwnedSurfaces();
             ListenFor(new[] { AreaCreateCommand.Id, AreaUpdateCommand.Id, AreaDeleteCommand.Id,
-                OwnedAreaSnapshotCommand.Id }, drainOnReload: false);
+                OwnedAreaSnapshotCommand.Id, OwnedSurfaceReplaceCommand.Id }, drainOnReload: false);
         }
 
         private static EntityQueryDesc AreaQuery(ComponentType lifecycleTag) => new EntityQueryDesc
@@ -112,6 +113,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 {
                     if (_knownRings.Count > 0) _knownRings.Clear();
                     _ownedAreaRetry.Clear();
+                    _surfaceRetry.Clear();
                     SyncInbox.Clear(_incoming);
                     return;
                 }
@@ -119,6 +121,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 long now = service.NowMs;
                 _guard.Prune(now);
                 CaptureCreated(session, now);
+                CaptureOwnedSurfaceReplacements(session, now);
                 CaptureDeleted(session, now);
                 ScanForEdits(session, now);
             }
@@ -134,6 +137,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             if (!service.GameplaySyncReady)
             {
                 _ownedAreaRetry.Clear();
+                _surfaceRetry.Clear();
                 SyncInbox.Clear(_incoming);
                 return;
             }
@@ -142,6 +146,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             long now = service.NowMs;
             RepairIncompleteDistricts(now);
             RetryOwnedAreaSnapshots(now);
+            RetryOwnedSurfaceReplacements(now);
             while (_incoming.TryDequeue(out SimulationCommandMessage message))
             {
                 if (message.OriginPlayerId == session.LocalPlayerId) continue;
@@ -153,6 +158,9 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                         RealizeUpdate(AreaUpdateCommand.Decode(message.Body), message.OriginPlayerId, now);
                     else if (message.CommandId == AreaDeleteCommand.Id)
                         (deletes ?? (deletes = new List<AreaDeleteCommand>())).Add(AreaDeleteCommand.Decode(message.Body));
+                    else if (message.CommandId == OwnedSurfaceReplaceCommand.Id)
+                        RealizeOwnedSurfaceReplace(OwnedSurfaceReplaceCommand.Decode(message.Body),
+                            message.OriginPlayerId, now);
                     else if (message.CommandId == OwnedAreaSnapshotCommand.Id)
                     {
                         OwnedAreaSnapshotCommand command =
