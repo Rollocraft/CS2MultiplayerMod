@@ -8,6 +8,7 @@ using Unity.Entities;
 using CS2MultiplayerMod.Core.Diagnostics;
 using CS2MultiplayerMod.Game.Diagnostics;
 using CS2MultiplayerMod.Game.Sync.Commands;
+using CS2MultiplayerMod.Game.Sync.Infrastructure;
 
 namespace CS2MultiplayerMod.Game.Sync.Systems.Net
 {
@@ -116,6 +117,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                         rejection = rejection ?? unrepresentable;
                         continue;
                     }
+                    command.CustomColor = Game17Types.ReadNetPlacementColor(EntityManager, entity);
                     next.Add(command);
                     mixed.Add(new LocalNetToolOperationItem
                     {

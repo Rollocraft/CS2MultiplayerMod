@@ -344,6 +344,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                     m_EndPosition = MakeNativeCoursePos(command.End, endSnap, endT, endKind,
                         endElevation),
                 });
+                Game17Types.WriteNetPlacementColor(EntityManager, definition, command.CustomColor);
                 MergeBatchNodes(definition, startShared, endShared);
                 EntityManager.AddComponent<Updated>(definition);
                 EntityManager.AddComponent<Deleted>(definition);

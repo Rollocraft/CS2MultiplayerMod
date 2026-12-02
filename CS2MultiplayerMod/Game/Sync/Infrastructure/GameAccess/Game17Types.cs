@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 using Game.Areas;
+using Game.Rendering;
+using Game.Tools;
 using Unity.Entities;
 
 namespace CS2MultiplayerMod.Game.Sync.Infrastructure
@@ -33,5 +35,48 @@ namespace CS2MultiplayerMod.Game.Sync.Infrastructure
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static bool IsOverlayDistrict(EntityManager em, Entity entity) =>
             em.HasComponent<OverlayDistrict>(entity);
+
+        private static readonly bool HasNetPlacementColor =
+            GameAssembly.GetType("Game.Tools.ColorVariationDefinition") != null;
+
+        /// <summary>A net definition's custom placement color as 3 RGBA channels, or null for the prefab default.</summary>
+        internal static float[] ReadNetPlacementColor(EntityManager em, Entity definition) =>
+            HasNetPlacementColor ? ReadColorDefinition(em, definition) : null;
+
+        internal static void WriteNetPlacementColor(EntityManager em, Entity definition, float[] color)
+        {
+            if (HasNetPlacementColor && color != null) WriteColorDefinition(em, definition, color);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static float[] ReadColorDefinition(EntityManager em, Entity definition) =>
+            em.HasComponent<ColorVariationDefinition>(definition)
+                ? ToFloats(em.GetComponentData<ColorVariationDefinition>(definition).m_ColorSet)
+                : null;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void WriteColorDefinition(EntityManager em, Entity definition, float[] color)
+        {
+            UnityEngine.Color Channel(int i) =>
+                new UnityEngine.Color(color[i * 4], color[i * 4 + 1], color[i * 4 + 2], color[i * 4 + 3]);
+            em.AddComponentData(definition, new ColorVariationDefinition
+            {
+                m_ColorSet = new ColorSet(Channel(0), Channel(1), Channel(2)),
+            });
+        }
+
+        private static float[] ToFloats(ColorSet set)
+        {
+            var color = new float[12];
+            for (int channel = 0; channel < 3; channel++)
+            {
+                UnityEngine.Color c = set[channel];
+                color[channel * 4] = c.r;
+                color[channel * 4 + 1] = c.g;
+                color[channel * 4 + 2] = c.b;
+                color[channel * 4 + 3] = c.a;
+            }
+            return color;
+        }
     }
 }

@@ -95,8 +95,12 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public bool PinProfile;
         public float CourseElevationLeft, CourseElevationRight;
         public int FixedIndex;
+        /// <summary>Native only: the tool's custom color (1.7.0 fences), 3 RGBA channels; null = prefab default.</summary>
+        public float[] CustomColor;
         public NetEndpointIntent Start;
         public NetEndpointIntent End;
+
+        private const int CustomColorFloats = 12;
 
         public ushort CommandId => Id;
 
@@ -135,6 +139,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             w.WriteFloat(CourseElevationRight);
             w.WriteInt(FixedIndex);
             w.WriteBool(PinProfile);
+            WriteCustomColor(w, CustomColor);
             WriteEndpoint(w, Start);
             WriteEndpoint(w, End);
         }
@@ -168,6 +173,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                 if (FixedIndex < -1 || FixedIndex > 1000000)
                     throw new ProtocolException("Implausible fixed-net index " + FixedIndex + ".");
                 PinProfile = r.ReadBool();
+                CustomColor = ReadCustomColor(r);
                 Start = ReadEndpoint(r);
                 End = ReadEndpoint(r);
             }
@@ -192,6 +198,24 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                 throw new ProtocolException("Net-placement command body " + w.Length +
                                             " exceeds the " + MaxEncodedBytes + "-byte cap.");
             return w.ToArray();
+        }
+
+        /// <summary>A net's custom color (1.7.0 fences): a presence flag, then 3 RGBA channels.</summary>
+        internal static void WriteCustomColor(NetworkWriter w, float[] color)
+        {
+            if (color != null && color.Length != CustomColorFloats)
+                throw new ProtocolException("Invalid net color length " + color.Length + ".");
+            w.WriteBool(color != null);
+            if (color != null)
+                for (int i = 0; i < CustomColorFloats; i++) w.WriteFloat(color[i]);
+        }
+
+        internal static float[] ReadCustomColor(NetworkReader r)
+        {
+            if (!r.ReadBool()) return null;
+            var color = new float[CustomColorFloats];
+            for (int i = 0; i < CustomColorFloats; i++) color[i] = WireGuard.ReadFinite(r);
+            return color;
         }
 
         public static NetPlacementCommand Decode(byte[] body)
