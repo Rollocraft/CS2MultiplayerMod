@@ -7,6 +7,7 @@ using CS2MultiplayerMod.Core.Diagnostics;
 using CS2MultiplayerMod.Core.Session;
 using CS2MultiplayerMod.Game.Diagnostics;
 using CS2MultiplayerMod.Game.Sync.Commands;
+using CS2MultiplayerMod.Game.Sync.Infrastructure;
 
 namespace CS2MultiplayerMod.Game.Sync.Systems
 {
@@ -187,6 +188,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                         NodeY = new float[nodes.Length],
                         NodeZ = new float[nodes.Length],
                         NodeElevation = new float[nodes.Length],
+                        SurfaceLayer = Game17Types.ReadSurfaceLayer(EntityManager, entity),
                     };
                     for (int n = 0; n < nodes.Length; n++)
                     {

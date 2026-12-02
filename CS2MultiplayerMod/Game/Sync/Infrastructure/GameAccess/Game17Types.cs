@@ -78,5 +78,27 @@ namespace CS2MultiplayerMod.Game.Sync.Infrastructure
             }
             return color;
         }
+
+        private static readonly bool HasSurfaceLayers =
+            GameAssembly.GetType("Game.Areas.SurfaceLayerData") != null;
+
+        /// <summary>A surface's below/above-lots layer, or 0 when this build has none.</summary>
+        internal static byte ReadSurfaceLayer(EntityManager em, Entity area) =>
+            HasSurfaceLayers ? ReadLayer(em, area) : (byte)0;
+
+        internal static void WriteSurfaceLayer(EntityManager em, Entity definition, byte layer)
+        {
+            if (HasSurfaceLayers && layer != 0) WriteLayer(em, definition, layer);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static byte ReadLayer(EntityManager em, Entity area) =>
+            em.HasComponent<SurfaceLayerData>(area)
+                ? (byte)em.GetComponentData<SurfaceLayerData>(area).m_Layer
+                : (byte)0;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void WriteLayer(EntityManager em, Entity definition, byte layer) =>
+            em.AddComponentData(definition, new SurfaceLayerData((SurfaceLayer)layer));
     }
 }

@@ -401,6 +401,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     m_RandomSeed = 0,
                     m_Flags = CreationFlags.Permanent,
                 });
+                Game17Types.WriteSurfaceLayer(EntityManager, definition, command.SurfaceLayer);
                 DynamicBuffer<Node> nodes = EntityManager.AddBuffer<Node>(definition);
                 for (int n = 0; n < command.NodeX.Length; n++)
                     nodes.Add(new Node
