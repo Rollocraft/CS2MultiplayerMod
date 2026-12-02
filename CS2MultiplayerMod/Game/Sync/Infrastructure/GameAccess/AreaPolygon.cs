@@ -27,7 +27,7 @@ namespace CS2MultiplayerMod.Game.Sync.Infrastructure
         // Replicas saved without Complete lose their edit actions; only standalone districts qualify.
         internal static bool RepairDistrict(EntityManager em, Entity entity)
         {
-            if (!em.Exists(entity) || !em.HasComponent<District>(entity) ||
+            if (!em.Exists(entity) || !Game17Types.IsDistrict(em, entity) ||
                 !em.HasComponent<Area>(entity) || !em.HasBuffer<Node>(entity) ||
                 em.HasComponent<Temp>(entity) || em.HasComponent<Deleted>(entity) ||
                 em.HasComponent<Created>(entity) || em.HasComponent<Hidden>(entity) ||

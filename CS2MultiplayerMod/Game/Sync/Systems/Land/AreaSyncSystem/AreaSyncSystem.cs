@@ -60,7 +60,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             });
             _districtAreas = GetEntityQuery(new EntityQueryDesc
             {
-                All = SyncQuery.ReadOnly<Area, District, Node>(),
+                All = SyncQuery.ReadOnly<Area, Node>(),
+                Any = Game17Types.DistrictKinds(),
                 None = SyncQuery.ReadOnly<Temp, Owner, Deleted, Created, Hidden, MapTile>(),
             });
             _ownedSpecializedAreas = GetEntityQuery(new EntityQueryDesc

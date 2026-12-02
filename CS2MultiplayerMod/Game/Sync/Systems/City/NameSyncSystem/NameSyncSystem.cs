@@ -130,13 +130,15 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             // Districts never merge, so their draw travels once; loaded worlds are not tagged Created.
             _createdDistricts = GetEntityQuery(new EntityQueryDesc
             {
-                All = SyncQuery.ReadOnly<Created, District, RandomLocalizationIndex, Node, PrefabRef>(),
+                All = SyncQuery.ReadOnly<Created, RandomLocalizationIndex, Node, PrefabRef>(),
+                Any = Game17Types.DistrictKinds(),
                 None = SyncQuery.ReadOnly<Temp, Deleted>(),
             });
 
             _districts = GetEntityQuery(new EntityQueryDesc
             {
-                All = SyncQuery.ReadOnly<District, Node, PrefabRef>(),
+                All = SyncQuery.ReadOnly<Node, PrefabRef>(),
+                Any = Game17Types.DistrictKinds(),
                 None = SyncQuery.ReadOnly<Temp, Deleted>(),
             });
             _routes = GetEntityQuery(new EntityQueryDesc
@@ -200,7 +202,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 kind = EntityNameCommand.KindStreet;
                 return true;
             }
-            if (EntityManager.HasComponent<District>(entity))
+            if (Game17Types.IsDistrict(EntityManager, entity))
             {
                 kind = EntityNameCommand.KindDistrict;
                 return true;

@@ -60,9 +60,11 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             _prefabIndex = new PrefabIndex(_prefabSystem, GetEntityQuery(ComponentType.ReadOnly<PrefabData>()));
             _policiesUI = World.GetOrCreateSystemManaged<global::Game.UI.InGame.PoliciesUISystem>();
 
+            // A park district's ticket price, budgets and tier are policies on the park itself.
             _districts = GetEntityQuery(new EntityQueryDesc
             {
-                All = SyncQuery.ReadOnly<District, Node, PrefabRef, Policy>(),
+                All = SyncQuery.ReadOnly<Node, PrefabRef, Policy>(),
+                Any = Game17Types.DistrictKinds(),
                 None = SyncQuery.ReadOnly<Temp, Deleted>(),
             });
 
