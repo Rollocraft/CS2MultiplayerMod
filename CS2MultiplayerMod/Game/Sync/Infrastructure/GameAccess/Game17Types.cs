@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Game.Areas;
 using Game.Rendering;
@@ -113,6 +114,60 @@ namespace CS2MultiplayerMod.Game.Sync.Infrastructure
             for (int i = 0; i < current.Length; i++)
                 if (current[i] != color[i]) return false;
             return true;
+        }
+
+        /// <summary>Buildings that can be restricted to districts; 1.7.0 adds park-district assignment.</summary>
+        internal static ComponentType[] ServiceDistrictBuffers() => HasOverlayDistricts
+            ? ServiceDistrictBuffersWithOverlay()
+            : new[] { ComponentType.ReadOnly<ServiceDistrict>() };
+
+        /// <summary>Every district a service building is restricted to: regular, then park districts.</summary>
+        internal static void ReadServiceDistricts(EntityManager em, Entity building, List<Entity> into)
+        {
+            into.Clear();
+            if (em.HasBuffer<ServiceDistrict>(building))
+            {
+                DynamicBuffer<ServiceDistrict> buffer = em.GetBuffer<ServiceDistrict>(building, true);
+                for (int i = 0; i < buffer.Length; i++) into.Add(buffer[i].m_District);
+            }
+            if (HasOverlayDistricts) ReadOverlayServiceDistricts(em, building, into);
+        }
+
+        /// <summary>Replaces both assignment buffers; each district lands in the buffer of its kind.</summary>
+        internal static void WriteServiceDistricts(EntityManager em, Entity building, List<Entity> districts)
+        {
+            if (em.HasBuffer<ServiceDistrict>(building))
+            {
+                DynamicBuffer<ServiceDistrict> buffer = em.GetBuffer<ServiceDistrict>(building);
+                buffer.Clear();
+                for (int i = 0; i < districts.Count; i++)
+                    if (em.HasComponent<District>(districts[i])) buffer.Add(new ServiceDistrict(districts[i]));
+            }
+            if (HasOverlayDistricts) WriteOverlayServiceDistricts(em, building, districts);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static ComponentType[] ServiceDistrictBuffersWithOverlay() => new[]
+        {
+            ComponentType.ReadOnly<ServiceDistrict>(), ComponentType.ReadOnly<ServiceOverlayDistrict>(),
+        };
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ReadOverlayServiceDistricts(EntityManager em, Entity building, List<Entity> into)
+        {
+            if (!em.HasBuffer<ServiceOverlayDistrict>(building)) return;
+            DynamicBuffer<ServiceOverlayDistrict> buffer = em.GetBuffer<ServiceOverlayDistrict>(building, true);
+            for (int i = 0; i < buffer.Length; i++) into.Add(buffer[i].m_District);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void WriteOverlayServiceDistricts(EntityManager em, Entity building, List<Entity> districts)
+        {
+            if (!em.HasBuffer<ServiceOverlayDistrict>(building)) return;
+            DynamicBuffer<ServiceOverlayDistrict> buffer = em.GetBuffer<ServiceOverlayDistrict>(building);
+            buffer.Clear();
+            for (int i = 0; i < districts.Count; i++)
+                if (em.HasComponent<OverlayDistrict>(districts[i])) buffer.Add(new ServiceOverlayDistrict(districts[i]));
         }
     }
 }

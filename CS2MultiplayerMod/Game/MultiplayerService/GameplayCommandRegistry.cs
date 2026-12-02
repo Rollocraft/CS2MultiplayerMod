@@ -23,7 +23,7 @@ namespace CS2MultiplayerMod.Game
             GrowableLifecycleCommand.Id,
             ModTypeTableCommand.Id, ModStateCommand.Id,
             ObjectPlacementBatchCommand.Id, ObjectDeleteBatchCommand.Id,
-            FireCommand.Id, AccidentCommand.Id,
+            FireCommand.Id, AccidentCommand.Id, ServiceDistrictCommand.Id,
         };
 
         internal static void Register(MultiplayerSession session) => session.AllowCommands(AllowedCommandIds);
@@ -69,6 +69,7 @@ namespace CS2MultiplayerMod.Game
                 case ObjectDeleteBatchCommand.Id: return "object-delete-batch";
                 case FireCommand.Id: return "fire";
                 case AccidentCommand.Id: return "traffic-accident";
+                case ServiceDistrictCommand.Id: return "service-districts";
                 default: return "unknown";
             }
         }

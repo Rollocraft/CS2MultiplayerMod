@@ -16,7 +16,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 {
     /// <summary>
     /// Replicates district, transit and building policies by a 1 Hz scan of <see cref="Policy"/>
-    /// buffers, applied through <c>PoliciesUISystem.SetPolicy</c>.
+    /// buffers, applied through <c>PoliciesUISystem.SetPolicy</c>, and service buildings' district
+    /// assignments (see ServiceDistricts.cs).
     /// </summary>
     public partial class PolicySyncSystem : CommandSyncSystem
     {
@@ -90,7 +91,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 None = SyncQuery.ReadOnly<Temp, Deleted>(),
             });
 
-            ListenFor(new[] { EntityPolicyCommand.Id });
+            InitializeServiceDistricts();
+            ListenFor(new[] { EntityPolicyCommand.Id, ServiceDistrictCommand.Id });
         }
 
         protected override void DrainQueue()
@@ -99,6 +101,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             _next.Clear();
             _primed = false;
             _targetRetry.Clear();
+            ClearServiceDistricts();
             _guard.Clear();
             SyncInbox.Clear(_incoming);
         }

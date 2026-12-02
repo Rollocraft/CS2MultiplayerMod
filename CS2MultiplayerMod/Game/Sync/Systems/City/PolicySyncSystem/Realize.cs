@@ -38,9 +38,16 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                         .Tried("retried for 15 s of eligible time, excluding dependency holds"));
                 });
 
+            PumpServiceDistrictRetries(now);
+
             while (_incoming.TryDequeue(out SimulationCommandMessage message))
             {
                 if (message.OriginPlayerId == session.LocalPlayerId) continue;
+                if (message.CommandId == ServiceDistrictCommand.Id)
+                {
+                    ApplyServiceDistrictMessage(message);
+                    continue;
+                }
 
                 if (!CommandDecode.TryDecode(message, EntityPolicyCommand.Decode, LogTopic.City,
                         "PolicySync", out EntityPolicyCommand command))
