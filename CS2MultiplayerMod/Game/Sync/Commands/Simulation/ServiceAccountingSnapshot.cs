@@ -17,7 +17,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
 
         private const int MaxAccountingMagnitude = 2000000000;
         private const float MaxFloatMagnitude = 1e30f;
-        private const int PlayerResourceCount = 13;
+        private const int PlayerResourceCount = 14;
         private const long ResourceLast = 1L << 41;
 
         // Native enum values, kept game-free so the hostile-payload harness compiles without the game.
@@ -32,6 +32,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             10, // FeePublicTransport
             12, // FeeGarbage
             13, // FeeWater
+            14, // FeeLeisure
         };
 
         internal static readonly int[] FeeAndUpkeepExpenseSources =
@@ -40,6 +41,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             3, // ImportWater
             4, // ExportSewage
             5, // ServiceUpkeep
+            15, // LeisureDistrictUpkeep
         };
 
         internal readonly List<ServiceAccountingService> Services =

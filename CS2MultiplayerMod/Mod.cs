@@ -219,6 +219,18 @@ namespace CS2MultiplayerMod
             updateSystem.UpdateAfter<Game.Sync.Systems.ServiceAccountingCorrectionSystem,
                 global::Game.Simulation.CityServiceBudgetSystem>(
                 SystemUpdatePhase.ModificationEnd);
+            // Reassert host park/leisure district economy, experience, and stats after each native writer.
+            updateSystem.UpdateAfter<Game.Sync.Systems.LeisureDistrictCorrectionSystem,
+                global::Game.Simulation.LeisureDistrictEconomySystem>(SystemUpdatePhase.GameSimulation);
+            updateSystem.UpdateAfter<Game.Sync.Systems.LeisureDistrictCorrectionSystem,
+                global::Game.Simulation.DistrictUpkeepSystem>(SystemUpdatePhase.GameSimulation);
+            updateSystem.UpdateAfter<Game.Sync.Systems.LeisureDistrictCorrectionSystem,
+                global::Game.Simulation.LeisureDistrictStatisticsSystem>(SystemUpdatePhase.GameSimulation);
+            // Align client park upkeep UI panels/bindings after vanilla SelectedInfo and Park Economy UI updates.
+            updateSystem.UpdateAfter<Game.Sync.Systems.LeisureDistrictUiCorrectionSystem,
+                global::Game.UI.InGame.SelectedInfoUISystem>(SystemUpdatePhase.UIUpdate);
+            updateSystem.UpdateAfter<Game.Sync.Systems.LeisureDistrictUiCorrectionSystem,
+                global::Game.UI.InGame.LeisureDistrictEconomyUISystem>(SystemUpdatePhase.UIUpdate);
             // Capture the short-lived MovingAway decision before its consumer. Register once: orderings add up.
             updateSystem.UpdateBefore<
                 Game.Sync.Systems.ResidentialOccupancyDepartureCaptureSystem,
@@ -293,6 +305,8 @@ namespace CS2MultiplayerMod
             updateSystem.UpdateAt<Game.Sync.Players.RemotePlayerMarkerSystem>(SystemUpdatePhase.Rendering);
             // UIUpdate: policies change while paused, and GameSimulation stops at speed 0. The scan is 1 Hz gated.
             updateSystem.UpdateAt<Game.Sync.Systems.PolicySyncSystem>(SystemUpdatePhase.UIUpdate);
+            // UIUpdate (1 Hz internal): syncs operating-district assignments on service buildings and park buildings.
+            updateSystem.UpdateAt<Game.Sync.Systems.ServiceDistrictSyncSystem>(SystemUpdatePhase.UIUpdate);
             // ModificationEnd: a tool apply's one-frame Created tags are still alive.
             updateSystem.UpdateAt<Game.Sync.Systems.BuildSyncSystem>(SystemUpdatePhase.ModificationEnd);
             updateSystem.UpdateAt<Game.Sync.Systems.Net.NetSyncSystem>(SystemUpdatePhase.ModificationEnd);

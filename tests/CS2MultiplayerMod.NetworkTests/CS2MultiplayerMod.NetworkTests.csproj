@@ -9,5 +9,17 @@
     <!-- Core is free of game assemblies, so the real transports run here over loopback. -->
     <Compile Include="..\..\CS2MultiplayerMod\Core\**\*.cs" LinkBase="Core" />
     <Compile Include="..\..\CS2MultiplayerMod\Game\MultiplayerService\Ui\SessionFeed.cs" Link="UI\SessionFeed.cs" />
+    <Compile Include="..\..\CS2MultiplayerMod\Game\Sync\Commands\Appearance\VisualCustomizationCommand.cs" Link="Commands\VisualCustomizationCommand.cs" />
+    <Compile Include="..\..\CS2MultiplayerMod\Game\Sync\Commands\City\ServiceDistrictAssignmentCommand.cs" Link="Commands\ServiceDistrictAssignmentCommand.cs" />
+    <Compile Include="..\..\CS2MultiplayerMod\Game\Sync\Commands\Land\AreaCreateCommand.cs" Link="Commands\AreaCreateCommand.cs" />
+    <Compile Include="..\..\CS2MultiplayerMod\Game\Sync\Commands\Land\AreaDeleteCommand.cs" Link="Commands\AreaDeleteCommand.cs" />
+    <Compile Include="..\..\CS2MultiplayerMod\Game\Sync\Commands\Land\AreaUpdateCommand.cs" Link="Commands\AreaUpdateCommand.cs" />
+    <Compile Include="..\..\CS2MultiplayerMod\Game\Sync\Commands\Nets\NetPlacementCommand.cs" Link="Commands\NetPlacementCommand.cs" />
+    <Compile Include="..\..\CS2MultiplayerMod\Game\Sync\Commands\Nets\NetReplaceCommand.cs" Link="Commands\NetReplaceCommand.cs" />
+    <Compile Include="..\..\CS2MultiplayerMod\Game\Sync\Commands\Objects\ObjectToolIntents.cs" Link="Commands\ObjectToolIntents.cs" />
+    <Compile Include="..\..\CS2MultiplayerMod\Game\Sync\Commands\Objects\ObjectToolOperationCommand.cs" Link="Commands\ObjectToolOperationCommand.cs" />
+    <Compile Include="..\..\CS2MultiplayerMod\Game\Sync\Commands\Simulation\LeisureDistrictSnapshot.cs" Link="Commands\LeisureDistrictSnapshot.cs" />
+    <Compile Include="..\..\CS2MultiplayerMod\Game\Sync\Commands\Simulation\LeisureProgressionSnapshot.cs" Link="Commands\LeisureProgressionSnapshot.cs" />
+    <Compile Include="..\..\CS2MultiplayerMod\Game\Sync\Commands\Simulation\ServiceAccountingSnapshot.cs" Link="Commands\ServiceAccountingSnapshot.cs" />
   </ItemGroup>
 </Project>

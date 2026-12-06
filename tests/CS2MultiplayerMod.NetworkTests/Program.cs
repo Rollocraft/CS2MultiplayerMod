@@ -55,6 +55,7 @@ host.Shutdown();
 MapPingChecks.Run();
 ReconnectChecks.Run();
 SmartResyncChecks.Run();
+CS2MultiplayerMod.NetworkTests.ParkAdventuresCodecChecks.Run();
 Console.WriteLine("Network regression checks passed.");
 
 static void CheckSplit(string text, string host, int port)

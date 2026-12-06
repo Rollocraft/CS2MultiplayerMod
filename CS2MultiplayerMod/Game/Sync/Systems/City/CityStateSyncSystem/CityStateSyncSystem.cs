@@ -104,6 +104,10 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             // Workplace tenancy, figures and goods, corrected in the frame the game recomputes them.
             Register(new CompanyStatsStateChannel(
                 World.GetOrCreateSystemManaged<CompanyStatsSyncSystem>()));
+            // Park & leisure progression and park district economy/experience/stats (always-on host -> client).
+            Register(new LeisureProgressionStateChannel());
+            Register(new LeisureDistrictStateChannel(
+                World.GetOrCreateSystemManaged<LeisureDistrictCorrectionSystem>()));
 
             // Player-editable settings: every player may change them; the host arbitrates.
             RegisterEditable(new TaxStateChannel());
