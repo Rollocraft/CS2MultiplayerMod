@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Reflection;
 using Colossal.IO.AssetDatabase;
-using Colossal.PSI.Common;
 using CS2MultiplayerMod.Core.Diagnostics;
 using CS2MultiplayerMod.Core.Protocol.Messages;
 using CS2MultiplayerMod.Game.Diagnostics;
@@ -193,46 +191,40 @@ namespace CS2MultiplayerMod.Game
         }
 
         /// <summary>
-        /// Mods the active playset enables, from the local mod cache (no network, but it blocks the calling
-        /// thread). False when no backend was reachable. Reflection over the platform's instance: naming its
-        /// assembly would make stores without it refuse to load this mod.
+        /// Mods the active playset enables, read from <see cref="ParadoxModsDataSource"/> (no network
+        /// and no reflection; safe across Steam, Xbox App, and Game Pass). False until ready.
         /// </summary>
         private static bool TryReadActivePlayset(out string[] names, List<string> manifest)
         {
             names = Array.Empty<string>();
             try
             {
-                PlatformManager platform = PlatformManager.instance;
-                if (platform == null) return false;
+                // CS2 1.7.0f1 removed GetModsInActivePlaysetSync on the platform backend; read from ParadoxModsDataSource directly.
+                AssetDatabase<ParadoxMods> database = AssetDatabase<ParadoxMods>.instance;
+                ParadoxModsDataSource dataSource =
+                    database != null ? database.dataSource as ParadoxModsDataSource : null;
+                if (dataSource == null) return false;
 
-                foreach (IModSupport backend in platform.modsBackends)
+                IReadOnlyCollection<PlaysetMod> mods = dataSource.GetActiveMods();
+                if (mods == null) return false;
+                // Keep polling until the Paradox Mods database finishes its initial cache population.
+                if (!database.isCached && mods.Count == 0) return false;
+
+                var found = new List<string>();
+                foreach (PlaysetMod mod in mods)
                 {
-                    if (backend == null) continue;
-
-                    MethodInfo method = backend.GetType().GetMethod(
-                        "GetModsInActivePlaysetSync",
-                        BindingFlags.Public | BindingFlags.Instance,
-                        null, Type.EmptyTypes, null);
-                    if (method == null) continue;
-
-                    if (!(method.Invoke(backend, null) is IEnumerable<PlaysetMod> mods)) continue;
-
-                    var found = new List<string>();
-                    foreach (PlaysetMod mod in mods)
-                    {
-                        if (IsSelf(mod)) continue;
-                        if (!ClientOnlyPlatformIds.Contains(mod.id ?? "") && !IsClientOnlyName(mod.displayName))
-                            manifest.Add(ModManifestEntry.Format(mod.id,
-                                string.IsNullOrEmpty(mod.version) ? mod.userModVersion : mod.version,
-                                PlaysetName(mod)));
-                        if (IsOfficiallySupported(mod)) continue;
-                        string name = PlaysetName(mod);
-                        if (!string.IsNullOrEmpty(name)) found.Add(name);
-                    }
-
-                    names = found.ToArray();
-                    return true;
+                    if (IsSelf(mod)) continue;
+                    if (!ClientOnlyPlatformIds.Contains(mod.id ?? "") && !IsClientOnlyName(mod.displayName))
+                        manifest.Add(ModManifestEntry.Format(mod.id,
+                            string.IsNullOrEmpty(mod.version) ? mod.userModVersion : mod.version,
+                            PlaysetName(mod)));
+                    if (IsOfficiallySupported(mod)) continue;
+                    string name = PlaysetName(mod);
+                    if (!string.IsNullOrEmpty(name)) found.Add(name);
                 }
+
+                names = found.ToArray();
+                return true;
             }
             catch (Exception ex)
             {

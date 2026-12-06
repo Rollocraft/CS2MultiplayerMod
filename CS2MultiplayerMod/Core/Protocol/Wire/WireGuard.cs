@@ -86,6 +86,62 @@ namespace CS2MultiplayerMod.Core.Protocol
             return value;
         }
 
+        /// <summary>Throw <see cref="ProtocolException"/> if <paramref name="value"/> is NaN or Infinity.</summary>
+        public static void ValidateFinite(float value, string what = "float")
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value))
+                throw new ProtocolException("Non-finite " + what + " on the wire.");
+        }
+
+        /// <summary>Throw <see cref="ProtocolException"/> if a coordinate is non-finite or outside map bounds.</summary>
+        public static void ValidateCoordinate(float value)
+        {
+            ValidateFinite(value);
+            if (value < -MaxCoordinate || value > MaxCoordinate)
+                throw new ProtocolException("Coordinate " + value + " outside plausible bounds.");
+        }
+
+        /// <summary>Validate a prefab-style name: required, sane length, no control characters.</summary>
+        public static void ValidateName(string value, string what = "name")
+        {
+            if (string.IsNullOrEmpty(value))
+                throw new ProtocolException("Empty " + what + " on the wire.");
+            if (value.Length > MaxNameLength)
+                throw new ProtocolException(what + " longer than " + MaxNameLength + " characters.");
+            for (int i = 0; i < value.Length; i++)
+                if (char.IsControl(value[i]))
+                    throw new ProtocolException("Control character in " + what + ".");
+        }
+
+        /// <summary>Throw <see cref="ProtocolException"/> if <paramref name="value"/> exceeds <paramref name="maxInclusive"/>.</summary>
+        public static void ValidateByteRange(byte value, byte maxInclusive, string what)
+        {
+            if (value > maxInclusive)
+                throw new ProtocolException("Invalid " + what + ": " + value + ".");
+        }
+
+        /// <summary>Validate and write an unsigned byte within <c>0..maxInclusive</c>.</summary>
+        public static void WriteBoundedByte(NetworkWriter writer, byte value, byte maxInclusive, string what)
+        {
+            ValidateByteRange(value, maxInclusive, what);
+            writer.WriteByte(value);
+        }
+
+        /// <summary>Read and validate an unsigned byte within <c>0..maxInclusive</c>.</summary>
+        public static byte ReadBoundedByte(NetworkReader reader, byte maxInclusive, string what)
+        {
+            byte value = reader.ReadByte();
+            ValidateByteRange(value, maxInclusive, what);
+            return value;
+        }
+
+        /// <summary>Throw <see cref="ProtocolException"/> if unread trailing bytes remain in <paramref name="reader"/>.</summary>
+        public static void RequireNoTrailingBytes(NetworkReader reader, string what)
+        {
+            if (reader.Remaining != 0)
+                throw new ProtocolException("Trailing bytes in " + what + ": " + reader.Remaining + ".");
+        }
+
         /// <summary>
         /// Strips control characters (log injection), truncates, never returns null. Sanitizes rather than
         /// rejects names and chat.

@@ -85,11 +85,20 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             _createDefinitionsMethod = typeof(ObjectToolBaseSystem).GetMethod("CreateDefinitions",
                 BindingFlags.Instance | BindingFlags.NonPublic);
             _createDefinitionsTakesOverrides = false;
+            _createDefinitionsTakesAge = false;
             if (_createDefinitionsMethod != null)
             {
-                int parameters = _createDefinitionsMethod.GetParameters().Length;
-                _createDefinitionsTakesOverrides = parameters == CreateDefinitionsArgumentCount + 1;
-                if (parameters != CreateDefinitionsArgumentCount && !_createDefinitionsTakesOverrides)
+                ParameterInfo[] parameters = _createDefinitionsMethod.GetParameters();
+                int count = parameters.Length;
+                _createDefinitionsTakesOverrides = count == CreateDefinitionsArgumentCount + 1 ||
+                    count == CreateDefinitionsArgumentCount + 3;
+                // CS2 1.7.0f1 inserted (bool randomizeAge, float age) at slots 21..22 before decorationMode.
+                _createDefinitionsTakesAge = count == CreateDefinitionsArgumentCount + 3 &&
+                    parameters[21].ParameterType == typeof(bool) &&
+                    parameters[22].ParameterType == typeof(float);
+                if (count != CreateDefinitionsArgumentCount &&
+                    count != CreateDefinitionsArgumentCount + 1 &&
+                    !_createDefinitionsTakesAge)
                     _createDefinitionsMethod = null;
             }
             _randomSeedValueField = typeof(RandomSeed).GetField("m_Seed",
@@ -102,10 +111,11 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             return _createDefinitionsMethod != null && _randomSeedValueField != null;
         }
 
-        // Game 1.6.2 added a placement-overrides argument; bind to whichever signature exists.
+        // Game 1.6.2 added PlacementOverrides (24 params); 1.7.0f1 added randomizeAge/age (26 params).
         private const int CreateDefinitionsArgumentCount = 23;
 
         private static bool _createDefinitionsTakesOverrides;
+        private static bool _createDefinitionsTakesAge;
 
         // Isolated: the JIT resolves every type a method names when compiling it.
         [System.Runtime.CompilerServices.MethodImpl(
@@ -119,6 +129,19 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             System.Array.Copy(arguments, trimmed, arguments.Length - 2);
             trimmed[trimmed.Length - 1] = arguments[arguments.Length - 1];
             return trimmed;
+        }
+
+        /// <summary>Inserts CS2 1.7.0f1's randomizeAge/age slots immediately after AgeMask.</summary>
+        private static object[] InsertAgeArguments(object[] arguments)
+        {
+            const int ageInsertIndex = 21;
+            var expanded = new object[arguments.Length + 2];
+            System.Array.Copy(arguments, expanded, ageInsertIndex);
+            expanded[ageInsertIndex] = false; // randomizeAge
+            expanded[ageInsertIndex + 1] = 0f; // age
+            System.Array.Copy(arguments, ageInsertIndex, expanded, ageInsertIndex + 2,
+                arguments.Length - ageInsertIndex);
+            return expanded;
         }
 
         private static FieldInfo ToolSeedField(System.Type toolType)
@@ -211,6 +234,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 };
                 if (!_createDefinitionsTakesOverrides)
                     arguments = TrimOverridesArgument(arguments);
+                else if (_createDefinitionsTakesAge)
+                    arguments = InsertAgeArguments(arguments); // Pass default age flags for 26-param 1.7.0f1 builds.
 
                 object handle = _createDefinitionsMethod.Invoke(tool, arguments);
                 if (handle is JobHandle) ((JobHandle)handle).Complete();
