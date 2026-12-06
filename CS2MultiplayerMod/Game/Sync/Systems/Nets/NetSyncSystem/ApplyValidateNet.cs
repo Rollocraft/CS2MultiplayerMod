@@ -57,6 +57,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                     bool isLane = EntityManager.HasComponent<Lane>(entity);
                     bool isAggregate = EntityManager.HasComponent<Aggregate>(entity);
                     bool isArea = EntityManager.HasComponent<global::Game.Areas.Area>(entity);
+                    if (isEdge) ClearStrayReplace(entity, ref temp);
                     if (!isObject && !isNode && !isEdge && !isLane && !isAggregate && !isArea)
                     {
                         reason = "the generated net transaction contains an unknown entity shape";
@@ -124,6 +125,16 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
             {
                 temps.Dispose();
             }
+        }
+
+        private void ClearStrayReplace(Entity edge, ref Temp temp)
+        {
+            if (!Infrastructure.NativeReplacementPolicy.IsStrayReplace(true,
+                    (temp.m_Flags & TempFlags.Create) != 0, (temp.m_Flags & TempFlags.Replace) != 0,
+                    temp.m_Original != Entity.Null)) return;
+            temp.m_Flags &= ~TempFlags.Replace;
+            EntityManager.SetComponentData(edge, temp);
+            SyncLog.Trace(LogTopic.Nets, "net cleared stray replace edge=" + edge);
         }
 
         /// <summary>
