@@ -18,11 +18,12 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public const int MaxOwnerBufferIndex = 32767;
         public const int MaxEncodedBytes = 256 * 1024;
 
-        private const uint KnownCreationFlags = 0xfffffu;
+        // Bit 20 (0x100000) added in CS2 1.7.0f1 CreationFlags alongside UnsafeAssetStampCreationFlags.
+        private const uint KnownCreationFlags = 0x1fffffu;
         private const uint KnownCoursePosFlags = 0x7fffu;
         private const uint StampingCreationFlag = 0x80000u;
         private const uint AttachCreationFlag = 0x8u;
-        private const uint UnsafeAssetStampCreationFlags = 0x60835u;
+        private const uint UnsafeAssetStampCreationFlags = 0x160835u;
 
         public long OperationId;
         public short RootIndex;
@@ -198,6 +199,8 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                     break;
                 case ObjectToolDefinitionKind.NetCourse:
                     WriteNetCourse(writer, value.NetCourse);
+                    // Preserve custom fence/net colors picked in the 1.7.0f1 tool palette.
+                    VisualColorSet.WriteOptional(writer, value.HasNetCustomColor, value.NetCustomColor);
                     break;
                 case ObjectToolDefinitionKind.Area:
                     ObjectAreaNodeIntent[] nodes = value.AreaNodes ?? new ObjectAreaNodeIntent[0];
@@ -209,6 +212,9 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                         WriteFloat3(writer, nodes[i].X, nodes[i].Y, nodes[i].Z);
                         writer.WriteFloat(nodes[i].Elevation);
                     }
+                    // Sync 1.7.0f1 surface paint layer (0..2) on placed area definitions.
+                    WireGuard.WriteBoundedByte(writer, value.AreaSurfaceLayer, AreaCreateCommand.MaxSurfaceLayer,
+                        "object-tool area surface layer");
                     break;
                 default:
                     throw new ProtocolException("Unknown object-tool definition kind " + (byte)value.Kind + ".");
@@ -264,6 +270,8 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                     break;
                 case ObjectToolDefinitionKind.NetCourse:
                     value.NetCourse = ReadNetCourse(reader);
+                    value.HasNetCustomColor = VisualColorSet.ReadOptional(reader,
+                        "object net custom-color state", out value.NetCustomColor);
                     break;
                 case ObjectToolDefinitionKind.Area:
                     int count = WireGuard.ReadCount(reader, 16, MaxAreaNodesPerDefinition);
@@ -280,6 +288,8 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                             throw new ProtocolException("Implausible area elevation " +
                                 value.AreaNodes[i].Elevation + ".");
                     }
+                    value.AreaSurfaceLayer = WireGuard.ReadBoundedByte(reader, AreaCreateCommand.MaxSurfaceLayer,
+                        "object-tool area surface layer");
                     break;
             }
 
@@ -319,6 +329,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             writer.WriteInt(value.GroupIndex);
             writer.WriteInt(value.Probability);
             writer.WriteInt(value.PrefabSubIndex);
+            writer.WriteByte(value.ColorVariationNumber);
         }
 
         private static ObjectDefinitionIntent ReadObject(NetworkReader reader)
@@ -343,6 +354,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             if (value.Probability < -1 || value.Probability > 1000000)
                 throw new ProtocolException("Implausible object probability " + value.Probability + ".");
             value.PrefabSubIndex = ReadIndex(reader, "object prefab sub-index");
+            value.ColorVariationNumber = reader.ReadByte();
             return value;
         }
 

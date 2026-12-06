@@ -68,7 +68,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                         {
                             MixedReplaceAction action = itemReplacements[i];
                             Entity definition = replaceSync.CreateAtomicReplaceDef(action.Edge,
-                                action.NewPrefab, action.Invert, action.Course);
+                                action.NewPrefab, action.Invert, action.Course,
+                                action.HasCustomColor, action.CustomColor);
                             if (definition == Entity.Null)
                                 throw new System.InvalidOperationException(
                                     "a preflighted replacement target vanished");
@@ -193,7 +194,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                         deleteActions[i].LiveCurve, now);
                 for (int i = 0; i < replaceActions.Count; i++)
                     replaceSync.AdoptAtomicReplacement(replaceActions[i].Edge,
-                        replaceActions[i].NewPrefab, replaceActions[i].Course);
+                        replaceActions[i].NewPrefab, replaceActions[i].Course,
+                        replaceActions[i].HasCustomColor, replaceActions[i].CustomColor);
                 for (int i = 0; i < realized.Count; i++)
                 {
                     RealizedCourse course = realized[i];

@@ -230,7 +230,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             return clone;
         }
 
-        private static VisualColorSet FromGameColor(ColorSet color) => new VisualColorSet
+        internal static VisualColorSet FromGameColor(ColorSet color) => new VisualColorSet
         {
             R0 = color.m_Channel0.r, G0 = color.m_Channel0.g,
             B0 = color.m_Channel0.b, A0 = color.m_Channel0.a,
@@ -240,7 +240,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             B2 = color.m_Channel2.b, A2 = color.m_Channel2.a,
         };
 
-        private static ColorSet ToGameColor(VisualColorSet color) => new ColorSet
+        internal static ColorSet ToGameColor(VisualColorSet color) => new ColorSet
         {
             m_Channel0 = new UnityEngine.Color(color.R0, color.G0, color.B0, color.A0),
             m_Channel1 = new UnityEngine.Color(color.R1, color.G1, color.B1, color.A1),

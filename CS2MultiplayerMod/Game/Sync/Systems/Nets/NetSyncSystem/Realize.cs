@@ -707,7 +707,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                         else
                             definition = CreateCourse(prefab, bezier, command.Length,
                                 startSnap, startT, startKind, endSnap, endT, endKind,
-                                startElevation, endElevation, command.PinProfile, startShared, endShared);
+                                startElevation, endElevation, command.PinProfile, startShared, endShared,
+                                command.HasCustomColor, command.CustomColor);
                         createdDefinitions.Add(definition);
                         built++;
                         (retained ?? (retained = new List<SimulationCommandMessage>())).Add(message);

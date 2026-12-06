@@ -74,6 +74,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public int GroupIndex;
         public int Probability;
         public int PrefabSubIndex;
+        public byte ColorVariationNumber;
     }
 
     public struct ObjectCoursePositionIntent
@@ -128,6 +129,9 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public ObjectDefinitionIntent Object;
         public ObjectNetCourseIntent NetCourse;
         public ObjectAreaNodeIntent[] AreaNodes;
+        public byte AreaSurfaceLayer;
+        public bool HasNetCustomColor;
+        public VisualColorSet NetCustomColor;
 
         public bool HasUpgraded;
         public uint UpgradeGeneral, UpgradeLeft, UpgradeRight;

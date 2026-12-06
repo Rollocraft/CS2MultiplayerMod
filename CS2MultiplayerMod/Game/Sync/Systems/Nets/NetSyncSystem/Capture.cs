@@ -202,6 +202,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                         PinProfile = ShouldPinCommittedEdge(prefab, b, startElevation,
                             endElevation),
                     };
+                    command.HasCustomColor = GameColorSet.TryReadEdge(EntityManager, entity,
+                        out command.CustomColor);
                     if (command.PinProfile) _capPinnedSpans++;
                     if (onKeptSpan)
                     {

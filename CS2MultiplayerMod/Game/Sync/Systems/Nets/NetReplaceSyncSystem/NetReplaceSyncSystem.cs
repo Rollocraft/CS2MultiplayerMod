@@ -57,6 +57,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         {
             public Entity Prefab;
             public Bezier4x3 Curve;
+            public bool HasCustomColor;
+            public VisualColorSet CustomColor;
         }
 
         private readonly Dictionary<Entity, EdgeBaseline> _edgeBaseline = new Dictionary<Entity, EdgeBaseline>();
@@ -186,8 +188,12 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     !EntityManager.HasComponent<Curve>(edge) ||
                     !EntityManager.HasComponent<PrefabRef>(edge)) continue;
                 EdgeBaseline after = BaselineOf(edge);
-                if (before.Prefab != after.Prefab || !SameCurveBits(before.Curve, after.Curve))
+                if (before.Prefab != after.Prefab ||
+                    !SameCurveBits(before.Curve, after.Curve) ||
+                    !VisualColorSet.OptionalEquals(before.HasCustomColor, before.CustomColor,
+                        after.HasCustomColor, after.CustomColor))
                     SendReplacement(session, after.Prefab, before.Curve, after.Curve,
+                        after.HasCustomColor, after.CustomColor,
                         "Move It committed geometry", true);
                 _edgeBaseline[edge] = after;
             }
@@ -196,10 +202,13 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
         private EdgeBaseline BaselineOf(Entity e)
         {
+            bool hasCustomColor = GameColorSet.TryReadEdge(EntityManager, e, out VisualColorSet customColor);
             return new EdgeBaseline
             {
                 Prefab = EntityManager.GetComponentData<PrefabRef>(e).m_Prefab,
                 Curve = EntityManager.GetComponentData<Curve>(e).m_Bezier,
+                HasCustomColor = hasCustomColor,
+                CustomColor = customColor,
             };
         }
 
@@ -291,23 +300,22 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
             // Detect against unchanged baselines first, then advance, so the extension test does not depend
             // on iteration order.
-            var changes = new List<(Entity e, EdgeBaseline previous, Entity current, Bezier4x3 b)>();
+            var changes = new List<(Entity e, EdgeBaseline previous, EdgeBaseline current)>();
             NativeArray<Entity> entities = _updatedEdges.ToEntityArray(Allocator.Temp);
             try
             {
                 for (int i = 0; i < entities.Length; i++)
                 {
                     Entity e = entities[i];
-                    Entity current = EntityManager.GetComponentData<PrefabRef>(e).m_Prefab;
-                    Bezier4x3 b = EntityManager.GetComponentData<Curve>(e).m_Bezier;
+                    EdgeBaseline current = BaselineOf(e);
 
                     if (!_edgeBaseline.TryGetValue(e, out EdgeBaseline previous))
                     {
                         // First sight (edge predates the created-edge seeding) -> baseline, not a change.
-                        _edgeBaseline[e] = BaselineOf(e);
+                        _edgeBaseline[e] = current;
                         continue;
                     }
-                    changes.Add((e, previous, current, b));
+                    changes.Add((e, previous, current));
                 }
             }
             finally
@@ -317,25 +325,30 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
             for (int i = 0; i < changes.Count; i++)
             {
-                (Entity e, EdgeBaseline previous, Entity current, Bezier4x3 b) = changes[i];
-                bool prefabChanged = previous.Prefab != current;
-                bool reversed = IsReversed(previous, b);
+                (Entity e, EdgeBaseline previous, EdgeBaseline current) = changes[i];
+                bool prefabChanged = previous.Prefab != current.Prefab;
+                bool colorChanged = !VisualColorSet.OptionalEquals(previous.HasCustomColor, previous.CustomColor,
+                    current.HasCustomColor, current.CustomColor);
+                bool reversed = IsReversed(previous, current.Curve);
                 bool expectedGeometryChange =
-                    !SameCurveBits(previous.Curve, b) &&
+                    !SameCurveBits(previous.Curve, current.Curve) &&
                     (IsTool("MoveIt.Tool.MIT") ||
                      IsTool("NodeController.Main.Tools.NodeControllerTool"));
 
-                if (!prefabChanged && !reversed && !expectedGeometryChange)
+                if (!prefabChanged && !colorChanged && !reversed && !expectedGeometryChange)
                 {
                     // A grown curve is a node-reduction survivor; an uncovered growth is a road the game merged in
                     // before it surfaced as Created.
-                    TrySendExtensions(session, e, current, previous.Curve, b);
+                    TrySendExtensions(session, e, current.Prefab, previous.Curve, current.Curve);
                     continue;
                 }
 
-                SendReplacement(session, current, previous.Curve, b,
-                    prefabChanged ? "replacement" : reversed ? "direction flip" :
-                    expectedGeometryChange ? "mod geometry" : "mixed geometry",
+                string reason = prefabChanged ? "replacement" :
+                    colorChanged ? "custom color" :
+                    reversed ? "direction flip" :
+                    expectedGeometryChange ? "mod geometry" : "mixed geometry";
+                SendReplacement(session, current.Prefab, previous.Curve, current.Curve,
+                    current.HasCustomColor, current.CustomColor, reason,
                     expectedGeometryChange &&
                     (IsTool("MoveIt.Tool.MIT") ||
                      IsTool("NodeController.Main.Tools.NodeControllerTool")));
@@ -343,12 +356,12 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
             // Always advance, so a change is never re-detected or echoed.
             for (int i = 0; i < changes.Count; i++)
-                _edgeBaseline[changes[i].e] = new EdgeBaseline { Prefab = changes[i].current, Curve = changes[i].b };
+                _edgeBaseline[changes[i].e] = changes[i].current;
         }
 
         private void SendReplacement(MultiplayerSession session, Entity prefab,
-            Bezier4x3 old, Bezier4x3 current, string reason,
-            bool exactGeometry = false)
+            Bezier4x3 old, Bezier4x3 current, bool hasCustomColor, VisualColorSet customColor,
+            string reason, bool exactGeometry = false)
         {
             string name = _prefabSystem.GetPrefabName(prefab);
             if (string.IsNullOrEmpty(name) || name.StartsWith("Invisible")) return;
@@ -364,6 +377,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 OldCx = old.c.x, OldCy = old.c.y, OldCz = old.c.z,
                 OldDx = old.d.x, OldDy = old.d.y, OldDz = old.d.z,
                 ExactGeometry = exactGeometry,
+                HasCustomColor = hasCustomColor,
+                CustomColor = hasCustomColor ? customColor : default(VisualColorSet),
             };
             session.SendCommand(0, NetReplaceCommand.Id, command.Encode());
             SyncLog.Detail(LogTopic.Nets, "NetReplaceSync captured " + reason + " of '" +
@@ -445,6 +460,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 Start = { ElevationLeft = elevation.x, ElevationRight = elevation.y },
                 End = { ElevationLeft = elevation.x, ElevationRight = elevation.y },
             };
+            command.HasCustomColor = GameColorSet.TryReadEdge(EntityManager, edge, out command.CustomColor);
             session.SendCommand(0, NetPlacementCommand.Id, command.Encode());
             SyncLog.Detail(LogTopic.Nets, "NetReplaceSync: captured merged continuation of '" + name +
                 "' (" + length.ToString("F1") + " m).");

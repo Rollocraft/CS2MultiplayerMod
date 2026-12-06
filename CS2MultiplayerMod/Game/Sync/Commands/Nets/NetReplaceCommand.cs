@@ -28,6 +28,8 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public float OldDx, OldDy, OldDz;
         // Direct mod geometry only matches the exact pre-edit edge, never a nearby road.
         public bool ExactGeometry;
+        public bool HasCustomColor;
+        public VisualColorSet CustomColor;
 
         public ushort CommandId => Id;
 
@@ -43,6 +45,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             writer.WriteFloat(OldCx); writer.WriteFloat(OldCy); writer.WriteFloat(OldCz);
             writer.WriteFloat(OldDx); writer.WriteFloat(OldDy); writer.WriteFloat(OldDz);
             writer.WriteBool(ExactGeometry);
+            VisualColorSet.WriteOptional(writer, HasCustomColor, CustomColor);
         }
 
         public void Read(NetworkReader reader)
@@ -57,6 +60,8 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             OldCx = WireGuard.ReadCoordinate(reader); OldCy = WireGuard.ReadCoordinate(reader); OldCz = WireGuard.ReadCoordinate(reader);
             OldDx = WireGuard.ReadCoordinate(reader); OldDy = WireGuard.ReadCoordinate(reader); OldDz = WireGuard.ReadCoordinate(reader);
             ExactGeometry = reader.ReadBool();
+            HasCustomColor = VisualColorSet.ReadOptional(reader, "net custom-color state", out CustomColor);
+            WireGuard.RequireNoTrailingBytes(reader, "net-replace command");
         }
 
         public byte[] Encode()
@@ -68,6 +73,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
 
         public static NetReplaceCommand Decode(byte[] body)
         {
+            if (body == null) throw new ProtocolException("Null net-replace command body.");
             var command = new NetReplaceCommand();
             command.Read(new NetworkReader(body));
             return command;

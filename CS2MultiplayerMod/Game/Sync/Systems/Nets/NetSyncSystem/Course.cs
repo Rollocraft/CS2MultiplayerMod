@@ -225,7 +225,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
         private Entity CreateCourse(Entity prefab, Bezier4x3 bez, float length,
             Entity startSnap, float startT, int startKind, Entity endSnap, float endT, int endKind,
             float2 startElevation, float2 endElevation, bool pinProfile,
-            CoursePos? startShared, CoursePos? endShared)
+            CoursePos? startShared, CoursePos? endShared,
+            bool hasCustomColor, VisualColorSet customColor)
         {
             // A stale or Deleted split target crashes ApplyNetSystem natively: fall back to a fresh node.
             if (CourseTargetIsStale(startSnap)) { startSnap = Entity.Null; startT = 0f; }
@@ -282,6 +283,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                     },
                 });
                 MergeBatchNodes(definition, startShared, endShared);
+                GameColorSet.AttachToDefinition(EntityManager, definition, hasCustomColor, customColor);
                 EntityManager.AddComponent<Updated>(definition);
                 EntityManager.AddComponent<Deleted>(definition);
                 completed = true;
@@ -345,6 +347,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                         endElevation),
                 });
                 MergeBatchNodes(definition, startShared, endShared);
+                GameColorSet.AttachToDefinition(EntityManager, definition, command.HasCustomColor, command.CustomColor);
                 EntityManager.AddComponent<Updated>(definition);
                 EntityManager.AddComponent<Deleted>(definition);
                 completed = true;

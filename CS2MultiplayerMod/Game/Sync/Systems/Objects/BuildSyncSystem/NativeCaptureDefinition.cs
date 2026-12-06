@@ -4,6 +4,7 @@ using Game.Prefabs;
 using Game.Tools;
 using Unity.Entities;
 using CS2MultiplayerMod.Game.Sync.Commands;
+using CS2MultiplayerMod.Game.Sync.Infrastructure;
 
 namespace CS2MultiplayerMod.Game.Sync.Systems
 {
@@ -77,6 +78,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     GroupIndex = data.m_GroupIndex,
                     Probability = data.m_Probability,
                     PrefabSubIndex = data.m_PrefabSubIndex,
+                    ColorVariationNumber = data.m_ColorVariationNumber,
                 };
             }
             else if (isNet)
@@ -97,6 +99,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     Length = data.m_Length,
                     FixedIndex = data.m_FixedIndex,
                 };
+                value.HasNetCustomColor = GameColorSet.TryReadDefinition(EntityManager, entity,
+                    out value.NetCustomColor);
             }
             else
             {
@@ -115,6 +119,9 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                         Elevation = nodes[i].m_Elevation,
                     };
                 }
+                if (!AreaPolygon.TryReadSurfaceLayer(EntityManager, entity, out byte layer))
+                    return false;
+                value.AreaSurfaceLayer = layer;
             }
 
             if (EntityManager.HasComponent<Upgraded>(entity))

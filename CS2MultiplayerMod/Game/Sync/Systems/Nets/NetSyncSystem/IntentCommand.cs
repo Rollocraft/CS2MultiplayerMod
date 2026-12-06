@@ -8,6 +8,7 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using CS2MultiplayerMod.Game.Sync.Commands;
+using CS2MultiplayerMod.Game.Sync.Infrastructure;
 
 namespace CS2MultiplayerMod.Game.Sync.Systems.Net
 {
@@ -20,7 +21,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
         /// sub-net the receiver recreates.
         /// </summary>
         private LocalNetToolOperationItem CaptureMixedMutationCommand(
-            CreationDefinition definition, NetCourse course, out string unrepresentable)
+            Entity definitionEntity, CreationDefinition definition, NetCourse course,
+            out string unrepresentable)
         {
             unrepresentable = null;
             // Before the owner rule: a building connector is both owned and hidden, and hidden wins.
@@ -65,7 +67,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                 return null;
             }
             const CreationFlags representedMutationFlags = CreationFlags.Delete |
-                CreationFlags.Invert | CreationFlags.Align | CreationFlags.SubElevation;
+                CreationFlags.Invert | CreationFlags.Align | CreationFlags.SubElevation |
+                CreationFlags.Replace;
             if ((flags & ~representedMutationFlags) != 0)
             {
                 unrepresentable = "carry original-backed creation flags the mutation codec cannot preserve";
@@ -105,6 +108,13 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
             if (newName.StartsWith("Invisible")) return null;
 
             Bezier4x3 newCurve = course.m_Curve;
+            bool hasCustomColor = false;
+            VisualColorSet customColor = default(VisualColorSet);
+            if (EntityManager.HasComponent<NetCustomColorData>(definition.m_Prefab))
+            {
+                hasCustomColor = GameColorSet.TryReadDefinition(EntityManager, definitionEntity, out customColor) ||
+                                 GameColorSet.TryReadEdge(EntityManager, original, out customColor);
+            }
             var replacement = new NetReplaceCommand
             {
                 PrefabName = newName,
@@ -116,6 +126,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                 OldBx = oldCurve.b.x, OldBy = oldCurve.b.y, OldBz = oldCurve.b.z,
                 OldCx = oldCurve.c.x, OldCy = oldCurve.c.y, OldCz = oldCurve.c.z,
                 OldDx = oldCurve.d.x, OldDy = oldCurve.d.y, OldDz = oldCurve.d.z,
+                HasCustomColor = hasCustomColor,
+                CustomColor = customColor,
             };
             return new LocalNetToolOperationItem
             {
@@ -129,8 +141,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
         /// The wire command for one course. Null with no reason is a hidden sub-net skip; a reason voids
         /// the envelope. A <paramref name="split"/> course already carries settled end heights.
         /// </summary>
-        private NetPlacementCommand CaptureDefinitionCommand(CreationDefinition definition,
-            NetCourse course, bool split, out string unrepresentable)
+        private NetPlacementCommand CaptureDefinitionCommand(Entity definitionEntity,
+            CreationDefinition definition, NetCourse course, bool split, out string unrepresentable)
         {
             unrepresentable = null;
             string prefabName = PrefabNameOf(definition.m_Prefab);
@@ -143,6 +155,10 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
             if (prefabName.StartsWith("Invisible")) return null;
 
             Bezier4x3 curve = course.m_Curve;
+            VisualColorSet customColor = default(VisualColorSet);
+            bool hasCustomColor =
+                EntityManager.HasComponent<NetCustomColorData>(definition.m_Prefab) &&
+                GameColorSet.TryReadDefinition(EntityManager, definitionEntity, out customColor);
             var command = new NetPlacementCommand
             {
                 CourseIndex = 0,
@@ -168,6 +184,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                 CourseElevationLeft = course.m_Elevation.x,
                 CourseElevationRight = course.m_Elevation.y,
                 FixedIndex = course.m_FixedIndex,
+                HasCustomColor = hasCustomColor,
+                CustomColor = customColor,
                 Start = CaptureEndpoint(course.m_StartPosition, split),
                 End = CaptureEndpoint(course.m_EndPosition, split),
             };

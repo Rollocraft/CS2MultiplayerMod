@@ -124,15 +124,18 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         private void Apply(List<(NetReplaceCommand cmd, long deadline)> commands, long now)
         {
             var targets = new List<(Entity newPrefab, Bezier4x3 oldCurve, Bezier4x3 newCurve, bool flipped,
-                NetReplaceCommand cmd, long deadline)>();
+                bool wantedHasColor, VisualColorSet wantedColor, NetReplaceCommand cmd, long deadline)>();
             for (int i = 0; i < commands.Count; i++)
             {
                 if (_prefabIndex.TryResolve(commands[i].cmd.PrefabName, out Entity newPrefab))
                 {
                     Bezier4x3 oldCurve = OldCurveOf(commands[i].cmd);
                     Bezier4x3 newCurve = CurveOf(commands[i].cmd);
+                    bool wantedHasColor = GameColorSet.ResolveForPrefab(EntityManager, newPrefab,
+                        commands[i].cmd.HasCustomColor, commands[i].cmd.CustomColor,
+                        out VisualColorSet wantedColor);
                     targets.Add((newPrefab, oldCurve, newCurve, RunsOpposite(oldCurve, newCurve),
-                        commands[i].cmd, commands[i].deadline));
+                        wantedHasColor, wantedColor, commands[i].cmd, commands[i].deadline));
                 }
                 else
                     SyncLog.Warn(LogTopic.Nets, "NetReplaceSync realize: unknown prefab '" +
@@ -154,16 +157,20 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     Entity live = entities[i];
                     Entity curPrefab = EntityManager.GetComponentData<PrefabRef>(live).m_Prefab;
                     Bezier4x3 liveCurve = EntityManager.GetComponentData<Curve>(live).m_Bezier;
+                    bool liveHasColor = GameColorSet.TryReadEdge(EntityManager, live, out VisualColorSet liveColor);
 
                     for (int t = 0; t < targets.Count; t++)
                     {
+                        bool sameColor = VisualColorSet.OptionalEquals(liveHasColor, liveColor,
+                            targets[t].wantedHasColor, targets[t].wantedColor);
+
                         // Against the old curve and prefab; one span can map to several local sub-edges.
                         if (!(targets[t].cmd.ExactGeometry
                                 ? SameCurveNear(liveCurve, targets[t].oldCurve)
                                 : BothEndsOnCurve(liveCurve, targets[t].oldCurve)))
                         {
-                            // Already on the new curve with the new prefab: done.
-                            if (curPrefab == targets[t].newPrefab &&
+                            // Already on the new curve with the new prefab and color: done.
+                            if (curPrefab == targets[t].newPrefab && sameColor &&
                                 (targets[t].cmd.ExactGeometry
                                     ? SameCurveNear(liveCurve, targets[t].newCurve)
                                     : BothEndsOnCurve(liveCurve, targets[t].newCurve)))
@@ -193,7 +200,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                                 ? MathUtils.Cut(targets[t].newCurve, new float2(1f - hi, 1f - lo))
                                 : MathUtils.Cut(targets[t].newCurve, new float2(lo, hi));
 
-                        if (curPrefab == targets[t].newPrefab && !invert &&
+                        if (curPrefab == targets[t].newPrefab && !invert && sameColor &&
                             BothEndsOnCurve(liveCurve, targets[t].newCurve)) break;
 
                         pending.Add((live, liveCurve, course, invert, t));
@@ -223,12 +230,15 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 for (int i = 0; i < pending.Count; i++)
                 {
                     (Entity live, Bezier4x3 liveCurve, Bezier4x3 course, bool invert, int t) = pending[i];
-                    if (!CreateReplaceDef(live, targets[t].newPrefab, invert, course)) continue; // gone/invalid this frame
+                    if (!CreateReplaceDef(live, targets[t].newPrefab, invert, course,
+                            targets[t].wantedHasColor, targets[t].wantedColor)) continue; // gone/invalid this frame
                     // Post-commit state, so the commit's Updated tag is not echoed.
                     _edgeBaseline[live] = new EdgeBaseline
                     {
                         Prefab = targets[t].newPrefab,
                         Curve = course,
+                        HasCustomColor = targets[t].wantedHasColor,
+                        CustomColor = targets[t].wantedColor,
                     };
                     replaced++;
                     defCreated[t] = true;
@@ -266,18 +276,31 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         /// moves the edge. With <paramref name="invert"/> the tool's flip recipe is mirrored. ApplyNetSystem
         /// rewrites the edge in place, keeping its upgrades. False if the edge or its geometry is gone.
         /// </summary>
-        private bool CreateReplaceDef(Entity edge, Entity newPrefab, bool invert, Bezier4x3 curve) =>
-            CreateReplaceDefEntity(edge, newPrefab, invert, curve) != Entity.Null;
+        private bool CreateReplaceDef(Entity edge, Entity newPrefab, bool invert, Bezier4x3 curve,
+            bool hasCustomColor, VisualColorSet customColor) =>
+            CreateReplaceDefEntity(edge, newPrefab, invert, curve, hasCustomColor, customColor) != Entity.Null;
 
         /// <summary>Add a replacement definition to a caller-owned atomic net transaction.</summary>
         internal Entity CreateAtomicReplaceDef(Entity edge, Entity newPrefab, bool invert,
-            Bezier4x3 curve) => CreateReplaceDefEntity(edge, newPrefab, invert, curve);
+            Bezier4x3 curve, bool hasCustomColor, VisualColorSet customColor) =>
+            CreateReplaceDefEntity(edge, newPrefab, invert, curve, hasCustomColor, customColor);
 
-        internal void AdoptAtomicReplacement(Entity edge, Entity newPrefab, Bezier4x3 curve) =>
-            _edgeBaseline[edge] = new EdgeBaseline { Prefab = newPrefab, Curve = curve };
+        internal void AdoptAtomicReplacement(Entity edge, Entity newPrefab, Bezier4x3 curve,
+            bool hasCustomColor, VisualColorSet customColor)
+        {
+            bool effectiveHasColor = GameColorSet.ResolveForPrefab(EntityManager, newPrefab,
+                hasCustomColor, customColor, out VisualColorSet resolvedColor);
+            _edgeBaseline[edge] = new EdgeBaseline
+            {
+                Prefab = newPrefab,
+                Curve = curve,
+                HasCustomColor = effectiveHasColor,
+                CustomColor = resolvedColor,
+            };
+        }
 
         private Entity CreateReplaceDefEntity(Entity edge, Entity newPrefab, bool invert,
-            Bezier4x3 curve)
+            Bezier4x3 curve, bool hasCustomColor, VisualColorSet customColor)
         {
             if (!EntityManager.Exists(edge) || EntityManager.HasComponent<Deleted>(edge)) return Entity.Null;
             if (!EntityManager.HasComponent<Curve>(edge) || !EntityManager.HasComponent<Edge>(edge)) return Entity.Null;
@@ -329,9 +352,18 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                         m_Flags = CoursePosFlags.IsLast,
                     },
                 });
+                bool effectiveHasColor = GameColorSet.ResolveForPrefab(EntityManager, newPrefab,
+                    hasCustomColor, customColor, out VisualColorSet resolvedColor);
+                GameColorSet.AttachToDefinition(EntityManager, def, effectiveHasColor, resolvedColor);
                 EntityManager.AddComponent<Updated>(def);
                 // Consumed this frame, swept at frame end.
                 EntityManager.AddComponent<Deleted>(def);
+                if (!effectiveHasColor && EntityManager.HasComponent<NetCustomColorVariation>(edge))
+                {
+                    // GenerateEdge copies m_Original's NetCustomColorVariation when no ColorVariationDefinition
+                    // is present, so clear the old variation before GenerateEdgesSystem runs.
+                    EntityManager.RemoveComponent<NetCustomColorVariation>(edge);
+                }
                 completed = true;
                 return def;
             }

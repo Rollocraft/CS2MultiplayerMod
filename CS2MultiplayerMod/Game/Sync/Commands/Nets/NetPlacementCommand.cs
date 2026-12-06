@@ -68,7 +68,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public const float MinCourseLength = 0.1f;
 
         private const uint KnownCoursePosFlags = 0x7fffu;
-        private const uint KnownCreationFlags = 0xfffffu;
+        private const uint KnownCreationFlags = 0x1fffffu;
 
         public long OperationId;
         public short CourseIndex;
@@ -95,6 +95,8 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public bool PinProfile;
         public float CourseElevationLeft, CourseElevationRight;
         public int FixedIndex;
+        public bool HasCustomColor;
+        public VisualColorSet CustomColor;
         public NetEndpointIntent Start;
         public NetEndpointIntent End;
 
@@ -123,6 +125,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                 w.WriteFloat(End.ElevationLeft);
                 w.WriteFloat(End.ElevationRight);
                 w.WriteBool(PinProfile);
+                VisualColorSet.WriteOptional(w, HasCustomColor, CustomColor);
                 return;
             }
 
@@ -135,6 +138,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             w.WriteFloat(CourseElevationRight);
             w.WriteInt(FixedIndex);
             w.WriteBool(PinProfile);
+            VisualColorSet.WriteOptional(w, HasCustomColor, CustomColor);
             WriteEndpoint(w, Start);
             WriteEndpoint(w, End);
         }
@@ -168,6 +172,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                 if (FixedIndex < -1 || FixedIndex > 1000000)
                     throw new ProtocolException("Implausible fixed-net index " + FixedIndex + ".");
                 PinProfile = r.ReadBool();
+                HasCustomColor = VisualColorSet.ReadOptional(r, "net custom-color state", out CustomColor);
                 Start = ReadEndpoint(r);
                 End = ReadEndpoint(r);
             }
@@ -178,6 +183,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                 End.ElevationLeft = ReadBounded(r, -100000f, 100000f, "endpoint elevation");
                 End.ElevationRight = ReadBounded(r, -100000f, 100000f, "endpoint elevation");
                 PinProfile = r.ReadBool();
+                HasCustomColor = VisualColorSet.ReadOptional(r, "net custom-color state", out CustomColor);
             }
 
             if (r.Remaining != 0)

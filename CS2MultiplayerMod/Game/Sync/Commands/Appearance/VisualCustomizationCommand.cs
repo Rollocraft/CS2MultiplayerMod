@@ -40,6 +40,26 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             };
         }
 
+        internal static void WriteOptional(NetworkWriter writer, bool hasColor, VisualColorSet color)
+        {
+            writer.WriteBool(hasColor);
+            if (hasColor) color.Write(writer);
+        }
+
+        internal static bool ReadOptional(NetworkReader reader, string what, out VisualColorSet color)
+        {
+            bool hasColor = WireGuard.ReadStrictBool(reader, what);
+            color = hasColor ? Read(reader) : default(VisualColorSet);
+            return hasColor;
+        }
+
+        internal static bool OptionalEquals(bool leftHas, VisualColorSet leftColor,
+            bool rightHas, VisualColorSet rightColor)
+        {
+            if (leftHas != rightHas) return false;
+            return !leftHas || leftColor.Equals(rightColor);
+        }
+
         private static float ReadChannel(NetworkReader reader)
         {
             float value = WireGuard.ReadFinite(reader);

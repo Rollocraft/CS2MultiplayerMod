@@ -84,7 +84,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                 if (!IsPlainLocalNetDefinition(definition))
                 {
                     LocalNetToolOperationItem mutation =
-                        CaptureMixedMutationCommand(definition, course, out string unrepresentable);
+                        CaptureMixedMutationCommand(entity, definition, course, out string unrepresentable);
                     if (mutation != null)
                     {
                         mixed.Add(mutation);
@@ -107,8 +107,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                 }
                 else
                 {
-                    NetPlacementCommand command = CaptureDefinitionCommand(definition, course, split,
-                        out string unrepresentable);
+                    NetPlacementCommand command = CaptureDefinitionCommand(entity, definition, course,
+                        split, out string unrepresentable);
                     if (command == null)
                     {
                         if (unrepresentable == null) continue;

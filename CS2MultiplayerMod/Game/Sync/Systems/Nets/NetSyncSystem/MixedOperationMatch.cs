@@ -63,6 +63,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
             for (int t = 0; t < replacements.Count; t++)
             {
                 MixedReplaceTarget target = replacements[t];
+                bool wantedHasColor = GameColorSet.ResolveForPrefab(EntityManager, target.NewPrefab,
+                    target.Command.HasCustomColor, target.Command.CustomColor, out VisualColorSet wantedColor);
                 var matchedEntities = new List<Entity>();
                 var matchedCurves = new List<Bezier4x3>();
                 var candidateActions = new List<MixedReplaceAction>();
@@ -71,7 +73,11 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                     Entity edge = edges.Entities[e];
                     Entity currentPrefab = EntityManager.GetComponentData<PrefabRef>(edge).m_Prefab;
                     Bezier4x3 live = edges.Curves[e].m_Bezier;
+                    bool liveHasColor = GameColorSet.TryReadEdge(EntityManager, edge, out VisualColorSet liveColor);
+                    bool sameColor = VisualColorSet.OptionalEquals(liveHasColor, liveColor,
+                        wantedHasColor, wantedColor);
                     bool alreadyNew = currentPrefab == target.NewPrefab &&
+                                      sameColor &&
                                       MixedRunsForwardOnCurve(live, target.NewCurve);
                     if (alreadyNew) continue;
                     if (!MixedBothEndsOnCurve(live, target.OldCurve)) continue;
@@ -103,6 +109,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                         Course = course,
                         Invert = invert,
                         TargetIndex = t,
+                        HasCustomColor = wantedHasColor,
+                        CustomColor = wantedColor,
                     });
                     matchedEntities.Add(edge);
                     matchedCurves.Add(live);

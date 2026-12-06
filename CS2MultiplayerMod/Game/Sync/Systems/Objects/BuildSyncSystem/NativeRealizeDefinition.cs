@@ -7,6 +7,7 @@ using Game.Tools;
 using Unity.Entities;
 using Unity.Mathematics;
 using CS2MultiplayerMod.Game.Sync.Commands;
+using CS2MultiplayerMod.Game.Sync.Infrastructure;
 
 namespace CS2MultiplayerMod.Game.Sync.Systems
 {
@@ -59,6 +60,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     m_GroupIndex = value.GroupIndex,
                     m_Probability = value.Probability,
                     m_PrefabSubIndex = value.PrefabSubIndex,
+                    m_ColorVariationNumber = value.ColorVariationNumber,
                 });
             }
             else if (source.Kind == ObjectToolDefinitionKind.NetCourse)
@@ -79,6 +81,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     m_Length = value.Length,
                     m_FixedIndex = value.FixedIndex,
                 });
+                GameColorSet.AttachToDefinition(EntityManager, entity, source.HasNetCustomColor,
+                    source.NetCustomColor);
             }
             else
             {
@@ -90,6 +94,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     nodes[i] = new global::Game.Areas.Node(
                         new float3(sourceNodes[i].X, sourceNodes[i].Y, sourceNodes[i].Z),
                         sourceNodes[i].Elevation);
+                AreaPolygon.AttachSurfaceLayer(EntityManager, entity, source.AreaSurfaceLayer);
             }
 
             if (source.HasUpgraded)

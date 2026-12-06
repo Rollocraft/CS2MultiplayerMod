@@ -75,6 +75,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
             public Bezier4x3 Course;
             public bool Invert;
             public int TargetIndex;
+            public bool HasCustomColor;
+            public VisualColorSet CustomColor;
         }
 
         private struct MixedMutationClaim
