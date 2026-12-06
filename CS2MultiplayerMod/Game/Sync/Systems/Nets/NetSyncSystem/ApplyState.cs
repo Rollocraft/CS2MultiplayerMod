@@ -12,6 +12,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
         // Generation also updates objects attached to touched nodes/edges, so the whole side-effect graph
         // stays isolated and commits as one.
         private global::Game.Tools.ToolSystem _toolSystem;
+        private readonly NetToolOptionHold _netToolOptions = new NetToolOptionHold();
         private global::Game.Tools.ApplyNetSystem _applyNetSystem;
         private global::Game.Tools.ApplyObjectsSystem _applyObjectsSystem;
         private global::Game.Tools.ApplyAreasSystem _applyAreasSystem;

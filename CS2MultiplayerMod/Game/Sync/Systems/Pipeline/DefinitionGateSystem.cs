@@ -50,6 +50,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
                 // Also during a world-sync barrier: a draining native graph left Disabled would stall recovery.
                 _netSync.FinishIsolationAfterToolOutput();
+                _netSync.HoldNetToolOptions();
                 if (!service.GameplaySyncReady) return;
 
                 // Object previews are captured before ToolOutputSystem; only materialize this batch when needed.
