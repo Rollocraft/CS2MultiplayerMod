@@ -9,6 +9,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public const ushort Id = 11;
 
         public string PrefabName;
+        public byte SurfaceLayer;
         public float NodeX, NodeY, NodeZ;
         public int NodeCount;
 
@@ -17,6 +18,8 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public void Write(NetworkWriter writer)
         {
             writer.WriteString(PrefabName);
+            WireGuard.WriteBoundedByte(writer, SurfaceLayer, AreaCreateCommand.MaxSurfaceLayer,
+                "area surface layer");
             writer.WriteFloat(NodeX); writer.WriteFloat(NodeY); writer.WriteFloat(NodeZ);
             writer.WriteInt(NodeCount);
         }
@@ -24,10 +27,13 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public void Read(NetworkReader reader)
         {
             PrefabName = WireGuard.ReadName(reader);
+            SurfaceLayer = WireGuard.ReadBoundedByte(reader, AreaCreateCommand.MaxSurfaceLayer,
+                "area surface layer");
             NodeX = WireGuard.ReadCoordinate(reader); NodeY = WireGuard.ReadCoordinate(reader); NodeZ = WireGuard.ReadCoordinate(reader);
             NodeCount = reader.ReadInt();
             if (NodeCount < 0 || NodeCount > WireGuard.MaxItemCount)
                 throw new ProtocolException("Implausible node count: " + NodeCount + ".");
+            WireGuard.RequireNoTrailingBytes(reader, "area-delete command");
         }
 
         public byte[] Encode()

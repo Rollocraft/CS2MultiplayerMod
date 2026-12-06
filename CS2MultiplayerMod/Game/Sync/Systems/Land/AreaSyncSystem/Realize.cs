@@ -135,7 +135,11 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             EntityManager.SetComponentData(area, current);
             MarkAreaAndSubAreasUpdated(area);
             EnsureOwnerSubAreaReference(owner, area);
-            _knownRings[area] = ring;
+            _knownAreas[area] = new AreaBaseline
+            {
+                Ring = ring,
+                SurfaceLayer = AreaPolygon.ReadSurfaceLayer(EntityManager, area),
+            };
             SyncLog.Detail(LogTopic.Land, "AreaSync: redrew owned area '" + command.AreaPrefabName +
                 "' on '" + command.OwnerPrefabName + "' (" + nodeCount + " nodes) from player " +
                 originPlayerId + ".");
@@ -364,12 +368,25 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     newRing[n] = position;
                     nodes.Add(new Node { m_Position = position, m_Elevation = command.NodeElevation[n] });
                 }
+                // Update CS2 1.7.0f1 surface paint layer (0..2) when a peer changes layer ordering.
+                if (EntityManager.HasComponent<SurfaceLayerData>(best))
+                {
+                    SurfaceLayer currentLayer = EntityManager.GetComponentData<SurfaceLayerData>(best).m_Layer;
+                    var wantedLayer = (SurfaceLayer)command.SurfaceLayer;
+                    if (currentLayer != wantedLayer)
+                        EntityManager.SetComponentData(best, new SurfaceLayerData(wantedLayer));
+                }
                 AreaPolygon.Complete(EntityManager, best);
                 MarkAreaAndSubAreasUpdated(best);
 
                 // Suppress the echo both ways: spatial guard + the scan cache itself.
-                _guard.Mark(AreaUpdateKey(command.PrefabName, CentroidOf(newRing)), now);
-                _knownRings[best] = newRing;
+                byte realizedLayer = AreaPolygon.ReadSurfaceLayer(EntityManager, best);
+                _guard.Mark(AreaUpdateKey(command.PrefabName, CentroidOf(newRing), realizedLayer), now);
+                _knownAreas[best] = new AreaBaseline
+                {
+                    Ring = newRing,
+                    SurfaceLayer = realizedLayer,
+                };
                 SyncLog.Detail(LogTopic.Land, "AreaSync update: redrew '" + command.PrefabName +
                     "' (" + command.NodeX.Length + " nodes) from player " + originPlayerId + ".");
             }
@@ -391,7 +408,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             if (command.NodeX == null || command.NodeX.Length < 3) return;
 
             var first = new float3(command.NodeX[0], command.NodeY[0], command.NodeZ[0]);
-            _guard.Mark(AreaKey(command.PrefabName, first), now);
+            _guard.Mark(AreaKey(command.PrefabName, first, command.SurfaceLayer), now);
             try
             {
                 Entity definition = EntityManager.CreateEntity();
@@ -401,6 +418,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     m_RandomSeed = 0,
                     m_Flags = CreationFlags.Permanent,
                 });
+                // Propagate non-default 1.7.0f1 surface paint layer onto newly created surface definitions.
+                AreaPolygon.AttachSurfaceLayer(EntityManager, definition, command.SurfaceLayer);
                 DynamicBuffer<Node> nodes = EntityManager.AddBuffer<Node>(definition);
                 for (int n = 0; n < command.NodeX.Length; n++)
                     nodes.Add(new Node
@@ -423,13 +442,13 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
         private void RealizeDeletes(List<AreaDeleteCommand> commands, long now)
         {
-            var targets = new List<(Entity prefab, float3 first, int count, string name)>();
+            var targets = new List<(Entity prefab, float3 first, int count, byte surfaceLayer, string name)>();
             for (int i = 0; i < commands.Count; i++)
             {
                 if (_prefabIndex.TryResolve(commands[i].PrefabName, out Entity prefab))
                     targets.Add((prefab,
                         new float3(commands[i].NodeX, commands[i].NodeY, commands[i].NodeZ),
-                        commands[i].NodeCount, commands[i].PrefabName));
+                        commands[i].NodeCount, commands[i].SurfaceLayer, commands[i].PrefabName));
             }
             if (targets.Count == 0) return;
 
@@ -442,14 +461,16 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     Entity candidatePrefab = EntityManager.GetComponentData<PrefabRef>(entities[i]).m_Prefab;
                     DynamicBuffer<Node> nodes = EntityManager.GetBuffer<Node>(entities[i], true);
                     if (nodes.Length == 0) continue;
+                    byte candidateLayer = AreaPolygon.ReadSurfaceLayer(EntityManager, entities[i]);
 
                     for (int t = targets.Count - 1; t >= 0; t--)
                     {
                         if (targets[t].prefab != candidatePrefab) continue;
+                        if (targets[t].surfaceLayer != 0 && candidateLayer != targets[t].surfaceLayer) continue;
                         if (nodes.Length != targets[t].count) continue;
                         if (math.distancesq(targets[t].first, nodes[0].m_Position) > 4f) continue;
 
-                        _guard.Mark(AreaDeleteKey(targets[t].name, nodes[0].m_Position), now);
+                        _guard.Mark(AreaDeleteKey(targets[t].name, nodes[0].m_Position, candidateLayer), now);
                         EntityManager.AddComponent<Deleted>(entities[i]);
                         targets.RemoveAt(t);
                         deleted++;

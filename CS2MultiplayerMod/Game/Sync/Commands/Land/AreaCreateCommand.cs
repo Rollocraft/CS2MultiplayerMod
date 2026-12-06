@@ -7,8 +7,10 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
     public sealed class AreaCreateCommand : ISimulationCommand
     {
         public const ushort Id = 10;
+        public const byte MaxSurfaceLayer = 2;
 
         public string PrefabName;
+        public byte SurfaceLayer;
         public float[] NodeX, NodeY, NodeZ, NodeElevation;
 
         public ushort CommandId => Id;
@@ -16,6 +18,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public void Write(NetworkWriter writer)
         {
             writer.WriteString(PrefabName);
+            WireGuard.WriteBoundedByte(writer, SurfaceLayer, MaxSurfaceLayer, "area surface layer");
             int count = NodeX != null ? NodeX.Length : 0;
             writer.WriteShort((short)count);
             for (int i = 0; i < count; i++)
@@ -30,6 +33,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public void Read(NetworkReader reader)
         {
             PrefabName = WireGuard.ReadName(reader);
+            SurfaceLayer = WireGuard.ReadBoundedByte(reader, MaxSurfaceLayer, "area surface layer");
             int count = WireGuard.ReadCount(reader, 16);
             NodeX = new float[count]; NodeY = new float[count];
             NodeZ = new float[count]; NodeElevation = new float[count];
@@ -40,6 +44,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                 NodeZ[i] = WireGuard.ReadCoordinate(reader);
                 NodeElevation[i] = WireGuard.ReadFinite(reader);
             }
+            WireGuard.RequireNoTrailingBytes(reader, "area-create command");
         }
 
         public byte[] Encode()

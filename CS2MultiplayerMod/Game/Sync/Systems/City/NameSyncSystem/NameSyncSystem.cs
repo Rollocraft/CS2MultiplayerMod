@@ -57,6 +57,10 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         private long _lastScanMs;
         private long _lastRetryMs;
 
+        /// <summary>Last observed auto-name draw per district - the baseline for 1 Hz Randomize Name diffs.</summary>
+        private Dictionary<Entity, int[]> _knownDistrictAuto = new Dictionary<Entity, int[]>();
+        private Dictionary<Entity, int[]> _nextDistrictAuto = new Dictionary<Entity, int[]>();
+
         /// <summary>Streets whose edge set changed, and when they will have stood still long enough.</summary>
         private readonly Dictionary<Entity, long> _dirtyStreets = new Dictionary<Entity, long>();
         private readonly List<Entity> _dirtyDue = new List<Entity>();
@@ -130,13 +134,15 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             // Districts never merge, so their draw travels once; loaded worlds are not tagged Created.
             _createdDistricts = GetEntityQuery(new EntityQueryDesc
             {
-                All = SyncQuery.ReadOnly<Created, District, RandomLocalizationIndex, Node, PrefabRef>(),
+                All = SyncQuery.ReadOnly<Created, RandomLocalizationIndex, Node, PrefabRef>(),
+                Any = SyncQuery.ReadOnly<District, OverlayDistrict>(),
                 None = SyncQuery.ReadOnly<Temp, Deleted>(),
             });
 
             _districts = GetEntityQuery(new EntityQueryDesc
             {
-                All = SyncQuery.ReadOnly<District, Node, PrefabRef>(),
+                All = SyncQuery.ReadOnly<Node, PrefabRef>(),
+                Any = SyncQuery.ReadOnly<District, OverlayDistrict>(),
                 None = SyncQuery.ReadOnly<Temp, Deleted>(),
             });
             _routes = GetEntityQuery(new EntityQueryDesc
@@ -156,6 +162,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             if (_dirtyStreets.Count > 0) _dirtyStreets.Clear();
             // A replaced world: prime again instead of reporting everything as renamed.
             if (_knownNames.Count > 0) _knownNames.Clear();
+            if (_knownDistrictAuto.Count > 0) _knownDistrictAuto.Clear();
+            if (_nextDistrictAuto.Count > 0) _nextDistrictAuto.Clear();
             if (_publishedAuto.Count > 0) _publishedAuto.Clear();
             _primed = false;
             _autoBaselined = false;
@@ -200,7 +208,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 kind = EntityNameCommand.KindStreet;
                 return true;
             }
-            if (EntityManager.HasComponent<District>(entity))
+            if (AreaPolygon.IsDistrict(EntityManager, entity))
             {
                 kind = EntityNameCommand.KindDistrict;
                 return true;

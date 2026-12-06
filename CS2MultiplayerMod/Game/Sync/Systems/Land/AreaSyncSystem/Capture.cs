@@ -7,6 +7,7 @@ using CS2MultiplayerMod.Core.Diagnostics;
 using CS2MultiplayerMod.Core.Session;
 using CS2MultiplayerMod.Game.Diagnostics;
 using CS2MultiplayerMod.Game.Sync.Commands;
+using CS2MultiplayerMod.Game.Sync.Infrastructure;
 
 namespace CS2MultiplayerMod.Game.Sync.Systems
 {
@@ -46,13 +47,13 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             if (now - _lastEditScanMs < EditScanIntervalMs) return;
             _lastEditScanMs = now;
 
-            _nextRings.Clear();
+            _nextAreas.Clear();
             ScanForEdits(session, now, _liveAreas, ownedSpecialized: false);
             ScanForEdits(session, now, _ownedSpecializedAreas, ownedSpecialized: true);
 
-            var swap = _knownRings;
-            _knownRings = _nextRings;
-            _nextRings = swap;
+            var swap = _knownAreas;
+            _knownAreas = _nextAreas;
+            _nextAreas = swap;
         }
 
         private void ScanForEdits(MultiplayerSession session, long now,
@@ -74,10 +75,16 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                             out ownerPrefab, out ownerTransform)) continue;
 
                     float3[] ring = ReadRing(entity);
-                    bool had = _knownRings.TryGetValue(entity, out float3[] old);
+                    byte surfaceLayer = AreaPolygon.ReadSurfaceLayer(EntityManager, entity);
+                    bool had = _knownAreas.TryGetValue(entity, out AreaBaseline old);
                     // Record seed-node lots too, or the player's first real draw reads as a first sighting.
-                    _nextRings[entity] = ring;
-                    if (ring.Length < 3 || !had || RingsEqual(old, ring)) continue;
+                    _nextAreas[entity] = new AreaBaseline
+                    {
+                        Ring = ring,
+                        SurfaceLayer = surfaceLayer,
+                    };
+                    if (ring.Length < 3 || !had ||
+                        (RingsEqual(old.Ring, ring) && old.SurfaceLayer == surfaceLayer)) continue;
 
                     string name = _prefabSystem.GetPrefabName(areaPrefab);
                     if (string.IsNullOrEmpty(name)) continue;
@@ -89,7 +96,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                         if (_buildSync != null && _buildSync.IsSpecializedAreaHeld(entity))
                         {
                             // Keep the old baseline so an abandoned handoff still owes this redraw.
-                            _nextRings[entity] = old;
+                            _nextAreas[entity] = old;
                             continue;
                         }
 
@@ -124,13 +131,14 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                         continue;
                     }
 
-                    if (_guard.Consume(AreaUpdateKey(name, CentroidOf(ring)), now))
+                    if (_guard.Consume(AreaUpdateKey(name, CentroidOf(ring), surfaceLayer), now))
                         continue;
 
-                    float3 oldCentroid = CentroidOf(old);
+                    float3 oldCentroid = CentroidOf(old.Ring);
                     var command = new AreaUpdateCommand
                     {
                         PrefabName = name,
+                        SurfaceLayer = surfaceLayer,
                         AnchorX = oldCentroid.x, AnchorY = oldCentroid.y, AnchorZ = oldCentroid.z,
                         NodeX = new float[ring.Length],
                         NodeY = new float[ring.Length],
@@ -178,11 +186,13 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     DynamicBuffer<Node> nodes = EntityManager.GetBuffer<Node>(entity, true);
                     if (nodes.Length < 3) continue; // not a polygon (yet)
 
-                    if (_guard.Consume(AreaKey(name, nodes[0].m_Position), now)) continue;
+                    byte surfaceLayer = AreaPolygon.ReadSurfaceLayer(EntityManager, entity);
+                    if (_guard.Consume(AreaKey(name, nodes[0].m_Position, surfaceLayer), now)) continue;
 
                     var command = new AreaCreateCommand
                     {
                         PrefabName = name,
+                        SurfaceLayer = surfaceLayer,
                         NodeX = new float[nodes.Length],
                         NodeY = new float[nodes.Length],
                         NodeZ = new float[nodes.Length],
@@ -221,11 +231,13 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
                     DynamicBuffer<Node> nodes = EntityManager.GetBuffer<Node>(entity, true);
                     if (nodes.Length == 0) continue;
-                    if (_guard.Consume(AreaDeleteKey(name, nodes[0].m_Position), now)) continue;
+                    byte surfaceLayer = AreaPolygon.ReadSurfaceLayer(EntityManager, entity);
+                    if (_guard.Consume(AreaDeleteKey(name, nodes[0].m_Position, surfaceLayer), now)) continue;
 
                     var command = new AreaDeleteCommand
                     {
                         PrefabName = name,
+                        SurfaceLayer = surfaceLayer,
                         NodeX = nodes[0].m_Position.x,
                         NodeY = nodes[0].m_Position.y,
                         NodeZ = nodes[0].m_Position.z,

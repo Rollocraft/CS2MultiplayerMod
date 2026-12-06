@@ -27,10 +27,17 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         private readonly List<(OwnedAreaSnapshotCommand command, int origin, long deadline)>
             _ownedAreaRetry =
                 new List<(OwnedAreaSnapshotCommand, int, long)>();
-        private Dictionary<Entity, float3[]> _knownRings = new Dictionary<Entity, float3[]>();
-        private Dictionary<Entity, float3[]> _nextRings = new Dictionary<Entity, float3[]>();
+        private Dictionary<Entity, AreaBaseline> _knownAreas = new Dictionary<Entity, AreaBaseline>();
+        private Dictionary<Entity, AreaBaseline> _nextAreas = new Dictionary<Entity, AreaBaseline>();
         private long _lastEditScanMs;
         private long _lastDistrictRepairMs;
+
+        // Tracks both vertex ring and 1.7.0f1 surface paint layer so layer swaps trigger redraw capture.
+        private struct AreaBaseline
+        {
+            public float3[] Ring;
+            public byte SurfaceLayer;
+        }
 
         private PrefabSystem _prefabSystem;
         private BuildSyncSystem _buildSync;
@@ -60,7 +67,9 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             });
             _districtAreas = GetEntityQuery(new EntityQueryDesc
             {
-                All = SyncQuery.ReadOnly<Area, District, Node>(),
+                All = SyncQuery.ReadOnly<Area, Node>(),
+                // Include Park Adventures OverlayDistrict zones alongside classic District areas.
+                Any = SyncQuery.ReadOnly<District, OverlayDistrict>(),
                 None = SyncQuery.ReadOnly<Temp, Owner, Deleted, Created, Hidden, MapTile>(),
             });
             _ownedSpecializedAreas = GetEntityQuery(new EntityQueryDesc
@@ -109,7 +118,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 MultiplayerSession session = service.Session;
                 if (!service.GameplaySyncReady)
                 {
-                    if (_knownRings.Count > 0) _knownRings.Clear();
+                    if (_knownAreas.Count > 0) _knownAreas.Clear();
+                    if (_nextAreas.Count > 0) _nextAreas.Clear();
                     _ownedAreaRetry.Clear();
                     SyncInbox.Clear(_incoming);
                     return;
@@ -138,6 +148,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             }
 
             List<AreaDeleteCommand> deletes = null;
+            List<(ushort commandId, object command, int origin)> deferred = null;
             long now = service.NowMs;
             RepairIncompleteDistricts(now);
             RetryOwnedAreaSnapshots(now);
@@ -146,36 +157,69 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 if (message.OriginPlayerId == session.LocalPlayerId) continue;
                 try
                 {
-                    if (message.CommandId == AreaCreateCommand.Id)
-                        RealizeCreate(AreaCreateCommand.Decode(message.Body), message.OriginPlayerId, now);
-                    else if (message.CommandId == AreaUpdateCommand.Id)
-                        RealizeUpdate(AreaUpdateCommand.Decode(message.Body), message.OriginPlayerId, now);
-                    else if (message.CommandId == AreaDeleteCommand.Id)
-                        (deletes ?? (deletes = new List<AreaDeleteCommand>())).Add(AreaDeleteCommand.Decode(message.Body));
-                    else if (message.CommandId == OwnedAreaSnapshotCommand.Id)
+                    if (message.CommandId == AreaDeleteCommand.Id)
                     {
-                        OwnedAreaSnapshotCommand command =
-                            OwnedAreaSnapshotCommand.Decode(message.Body);
-                        if (!TryRealizeOwnedAreaSnapshot(command, message.OriginPlayerId, now))
-                            QueueOwnedAreaRetry(command, message.OriginPlayerId,
-                                now + OwnedAreaRetryWindowMs);
+                        (deletes ?? (deletes = new List<AreaDeleteCommand>())).Add(
+                            AreaDeleteCommand.Decode(message.Body));
+                        continue;
                     }
+
+                    object decoded = TryDecodeDeferred(message);
+                    if (decoded == null) continue;
+                    (deferred ?? (deferred = new List<(ushort, object, int)>())).Add(
+                        (message.CommandId, decoded, message.OriginPlayerId));
                 }
                 catch (System.Exception ex) { SyncLog.Warn(LogTopic.Land, "AreaSync: dropping malformed command: " + ex.Message); }
             }
+
+            // Execute deletes before creates so replacing a surface layer with the same prefab never
+            // mis-deletes the new surface or collides in the guard.
             if (deletes != null) RealizeDeletes(deletes, now);
+            if (deferred == null) return;
+
+            for (int i = 0; i < deferred.Count; i++)
+            {
+                (ushort commandId, object command, int origin) entry = deferred[i];
+                if (entry.commandId == AreaCreateCommand.Id)
+                {
+                    RealizeCreate((AreaCreateCommand)entry.command, entry.origin, now);
+                    continue;
+                }
+                if (entry.commandId == AreaUpdateCommand.Id)
+                {
+                    RealizeUpdate((AreaUpdateCommand)entry.command, entry.origin, now);
+                    continue;
+                }
+                if (entry.commandId != OwnedAreaSnapshotCommand.Id) continue;
+
+                var snapshot = (OwnedAreaSnapshotCommand)entry.command;
+                if (!TryRealizeOwnedAreaSnapshot(snapshot, entry.origin, now))
+                    QueueOwnedAreaRetry(snapshot, entry.origin,
+                        now + OwnedAreaRetryWindowMs);
+            }
+        }
+
+        private static object TryDecodeDeferred(SimulationCommandMessage message)
+        {
+            if (message.CommandId == AreaCreateCommand.Id)
+                return AreaCreateCommand.Decode(message.Body);
+            if (message.CommandId == AreaUpdateCommand.Id)
+                return AreaUpdateCommand.Decode(message.Body);
+            if (message.CommandId == OwnedAreaSnapshotCommand.Id)
+                return OwnedAreaSnapshotCommand.Decode(message.Body);
+            return null;
         }
 
         // ---- Polygon edits (redraws) -------------------------------------------
 
-        private static string AreaKey(string prefabName, float3 firstNode) =>
-            "area|" + ReplicationGuard.Key(prefabName, firstNode);
+        private static string AreaKey(string prefabName, float3 firstNode, byte surfaceLayer) =>
+            "area|" + surfaceLayer + "|" + ReplicationGuard.Key(prefabName, firstNode);
 
-        private static string AreaDeleteKey(string prefabName, float3 firstNode) =>
-            "areadel|" + ReplicationGuard.Key(prefabName, firstNode);
+        private static string AreaDeleteKey(string prefabName, float3 firstNode, byte surfaceLayer) =>
+            "areadel|" + surfaceLayer + "|" + ReplicationGuard.Key(prefabName, firstNode);
 
-        private static string AreaUpdateKey(string prefabName, float3 centroid) =>
-            "areaupd|" + ReplicationGuard.Key(prefabName, centroid);
+        private static string AreaUpdateKey(string prefabName, float3 centroid, byte surfaceLayer) =>
+            "areaupd|" + surfaceLayer + "|" + ReplicationGuard.Key(prefabName, centroid);
 
         private static string OwnedAreaUpdateKey(string areaPrefabName,
             string ownerPrefabName, float3 ownerPosition) =>

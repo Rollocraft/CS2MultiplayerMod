@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Game.Common;
 using Unity.Collections;
 using Unity.Entities;
@@ -13,7 +14,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
     public partial class NameSyncSystem
     {
         /// <summary>
-        /// Diffs the game's typed-name table, which updates on confirm, paused or not, for every kind.
+        /// Diffs the game's typed-name table, which updates on confirm, paused or not, for every kind
+        /// (plus district/park auto-name draws at 1 Hz).
         /// </summary>
         private void ScanCustomNames(MultiplayerSession session)
         {
@@ -41,9 +43,67 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 }
             }
 
+            // Before CollectClearedNames so RandomizeName on a custom-named district sends one combined command.
+            ScanDistrictAutoNames(session);
             CollectClearedNames(session);
             // The first scan only records: both machines start from the same state.
             _primed = true;
+        }
+
+        /// <summary>1 Hz diff of district/park auto-name draws (syncs clicking "Randomize Name").</summary>
+        private void ScanDistrictAutoNames(MultiplayerSession session)
+        {
+            if (_districts.IsEmptyIgnoreFilter)
+            {
+                if (_knownDistrictAuto.Count > 0) _knownDistrictAuto.Clear();
+                return;
+            }
+
+            _nextDistrictAuto.Clear();
+            NativeArray<Entity> entities = _districts.ToEntityArray(Allocator.Temp);
+            try
+            {
+                for (int i = 0; i < entities.Length; i++)
+                {
+                    Entity entity = entities[i];
+                    int[] indices = ReadRandomIndices(entity);
+                    if (indices.Length == 0) continue;
+
+                    _nextDistrictAuto[entity] = indices;
+                    if (!_primed || !_knownDistrictAuto.TryGetValue(entity, out int[] old)) continue;
+                    if (IndicesEqual(old, indices)) continue;
+
+                    // If Randomize Name replaced a typed custom name, clear it in the same command.
+                    bool clearedCustomName = _knownNames.ContainsKey(entity) &&
+                        !_seen.Contains(entity) &&
+                        (!_nameSystem.TryGetCustomName(entity, out string custom) ||
+                         string.IsNullOrEmpty(custom));
+                    if (clearedCustomName) _knownNames.Remove(entity);
+
+                    if (!TryIdentify(entity, out byte kind, out string prefabName, out float3 anchor))
+                        continue;
+
+                    Send(session, new EntityNameCommand
+                    {
+                        TargetKind = kind,
+                        TargetPrefabName = prefabName,
+                        AnchorX = anchor.x, AnchorY = anchor.y, AnchorZ = anchor.z,
+                        SetsCustomName = clearedCustomName,
+                        CustomName = string.Empty,
+                        RandomIndices = indices,
+                    }, clearedCustomName
+                        ? "name cleared + auto-name " + Describe(indices)
+                        : "auto-name " + Describe(indices));
+                }
+            }
+            finally
+            {
+                entities.Dispose();
+            }
+
+            Dictionary<Entity, int[]> swap = _knownDistrictAuto;
+            _knownDistrictAuto = _nextDistrictAuto;
+            _nextDistrictAuto = swap;
         }
 
         /// <summary>
@@ -186,6 +246,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
                     if (!TryIdentify(entities[i], out byte kind, out string prefabName, out float3 anchor)) continue;
 
+                    _knownDistrictAuto[entities[i]] = indices;
                     Send(session, new EntityNameCommand
                     {
                         TargetKind = kind,
@@ -296,6 +357,14 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 ? _prefabIndex.NameOf(
                     EntityManager.GetComponentData<global::Game.Prefabs.PrefabRef>(entity).m_Prefab)
                 : null;
+
+        private static bool IndicesEqual(int[] a, int[] b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+                if (a[i] != b[i]) return false;
+            return true;
+        }
 
         private static string Describe(int[] indices)
         {

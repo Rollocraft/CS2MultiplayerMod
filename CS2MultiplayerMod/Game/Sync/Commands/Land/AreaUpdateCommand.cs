@@ -12,6 +12,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public const ushort Id = 16;
 
         public string PrefabName;
+        public byte SurfaceLayer;
         public float AnchorX, AnchorY, AnchorZ;
         public float[] NodeX, NodeY, NodeZ, NodeElevation;
 
@@ -20,6 +21,8 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public void Write(NetworkWriter writer)
         {
             writer.WriteString(PrefabName);
+            WireGuard.WriteBoundedByte(writer, SurfaceLayer, AreaCreateCommand.MaxSurfaceLayer,
+                "area surface layer");
             writer.WriteFloat(AnchorX); writer.WriteFloat(AnchorY); writer.WriteFloat(AnchorZ);
             int count = NodeX != null ? NodeX.Length : 0;
             writer.WriteShort((short)count);
@@ -35,6 +38,8 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public void Read(NetworkReader reader)
         {
             PrefabName = WireGuard.ReadName(reader);
+            SurfaceLayer = WireGuard.ReadBoundedByte(reader, AreaCreateCommand.MaxSurfaceLayer,
+                "area surface layer");
             AnchorX = WireGuard.ReadCoordinate(reader); AnchorY = WireGuard.ReadCoordinate(reader); AnchorZ = WireGuard.ReadCoordinate(reader);
             int count = WireGuard.ReadCount(reader, 16);
             NodeX = new float[count]; NodeY = new float[count];
@@ -46,6 +51,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                 NodeZ[i] = WireGuard.ReadCoordinate(reader);
                 NodeElevation[i] = WireGuard.ReadFinite(reader);
             }
+            WireGuard.RequireNoTrailingBytes(reader, "area-update command");
         }
 
         public byte[] Encode()

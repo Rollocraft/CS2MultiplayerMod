@@ -62,7 +62,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
             _districts = GetEntityQuery(new EntityQueryDesc
             {
-                All = SyncQuery.ReadOnly<District, Node, PrefabRef, Policy>(),
+                All = SyncQuery.ReadOnly<Node, PrefabRef, Policy>(),
+                Any = SyncQuery.ReadOnly<District, OverlayDistrict>(),
                 None = SyncQuery.ReadOnly<Temp, Deleted>(),
             });
 
