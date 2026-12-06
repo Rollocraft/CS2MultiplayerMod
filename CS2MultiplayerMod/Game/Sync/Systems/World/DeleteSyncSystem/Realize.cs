@@ -40,6 +40,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             {
                 for (int t = 0; t < targets.Count; t++)
                 {
+                    if (_removedWithParent.Consume(ParentRemovalKey(targets[t].pos), now)) continue;
+
                     // Cross-prefab only for a growable that levelled up; never widen a delete into another building.
                     bool growableCmd = targets[t].prefab != Entity.Null
                         && EntityManager.HasComponent<BuildingData>(targets[t].prefab)
@@ -119,7 +121,10 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
                         // Extensions survive their building's Deleted; delete owned descendants deepest-first.
                         for (int i = ownedDeleteGraph.Count - 1; i >= 0; i--)
+                        {
+                            NoteRemovedWithParent(ownedDeleteGraph[i], now);
                             EntityManager.AddComponent<Deleted>(ownedDeleteGraph[i]);
+                        }
                         EntityManager.AddComponent<Deleted>(best);
                         if (attachParent != Entity.Null) NetAttachment.TagParentUpdated(EntityManager, attachParent);
                         taken.Add(best);
@@ -204,6 +209,11 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     for (int i = 0; i < children.Length; i++)
                     {
                         Entity child = children[i].m_SubObject;
+                        if (IsAttachedChild(owner, child))
+                        {
+                            if (GoesWithParent(owner, child)) pending.Add(child);
+                            continue;
+                        }
                         if (!ValidateOwnedDeleteElement(owner, child, out reason)) return false;
                         pending.Add(child);
                     }
@@ -230,6 +240,42 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
             reason = null;
             return true;
+        }
+
+        /// <summary>
+        /// Listed by its parent but linked through <see cref="Attached"/>, like a resource hub on its
+        /// placeholder: it has no Owner pointing back.
+        /// </summary>
+        private bool IsAttachedChild(Entity parent, Entity child)
+        {
+            if (child == Entity.Null || !EntityManager.Exists(child) ||
+                EntityManager.HasComponent<Deleted>(child) || EntityManager.HasComponent<Temp>(child) ||
+                !EntityManager.HasComponent<Attached>(child) ||
+                EntityManager.GetComponentData<Attached>(child).m_Parent != parent) return false;
+            return !EntityManager.HasComponent<Owner>(child) ||
+                   EntityManager.GetComponentData<Owner>(child).m_Owner != parent;
+        }
+
+        /// <summary>The bulldozer's rule: a placeholder's building always, others unless they can stand alone.</summary>
+        private bool GoesWithParent(Entity parent, Entity child)
+        {
+            if (EntityManager.HasComponent<Owner>(child)) return false;
+            if (EntityManager.HasComponent<Attachment>(parent) &&
+                EntityManager.GetComponentData<Attachment>(parent).m_Attached == child) return true;
+            Entity prefab = EntityManager.GetComponentData<PrefabRef>(child).m_Prefab;
+            return !EntityManager.HasComponent<ObjectGeometryData>(prefab) ||
+                   (EntityManager.GetComponentData<ObjectGeometryData>(prefab).m_Flags &
+                    global::Game.Objects.GeometryFlags.OptionalAttach) == 0;
+        }
+
+        private void NoteRemovedWithParent(Entity child, long now)
+        {
+            if (EntityManager.HasComponent<Owner>(child)) return;
+            float3 position = EntityManager.GetComponentData<Transform>(child).m_Position;
+            _removedWithParent.Mark(ParentRemovalKey(position), now);
+            // Ownerless, so our own capture would send it back.
+            MarkRemoteObjectDelete(_prefabSystem.GetPrefabName(
+                EntityManager.GetComponentData<PrefabRef>(child).m_Prefab), position, now);
         }
 
         /// <summary>Live top-level objects plus owned service upgrades.</summary>
