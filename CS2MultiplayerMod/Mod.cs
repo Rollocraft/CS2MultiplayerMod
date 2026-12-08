@@ -261,6 +261,11 @@ namespace CS2MultiplayerMod
             // the Employee/Worker graph after local matching.
             updateSystem.UpdateAfter<Game.Sync.Systems.CompanyStateBoundarySystem,
                 global::Game.Simulation.FindJobSystem>(SystemUpdatePhase.GameSimulation);
+            // Two counters, two registrations: each pass would show the local employment until corrected.
+            updateSystem.UpdateAfter<Game.Sync.Systems.EmploymentCorrectionSystem,
+                global::Game.Simulation.CountHouseholdDataSystem>(SystemUpdatePhase.GameSimulation);
+            updateSystem.UpdateAfter<Game.Sync.Systems.EmploymentCorrectionSystem,
+                global::Game.Simulation.CountWorkplacesSystem>(SystemUpdatePhase.GameSimulation);
             // The panel recomputes Production from efficiency factors that these two passes rewrite from local
             // state (stock and rounding; area depletion). Each correction follows its writer at its interval and
             // offset, hence two systems.
