@@ -207,6 +207,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
             if (!TryCaptureOwnedVehicles(entity, out string[] ownedVehicles)) return false;
 
+            if ((data.m_Flags & HouseholdFlags.MovedIn) == 0) _hostAwaitingArrival.Add(entity);
+
             bool hasTaxPayer = EntityManager.HasComponent<TaxPayer>(entity);
             TaxPayer taxPayer = hasTaxPayer
                 ? EntityManager.GetComponentData<TaxPayer>(entity)

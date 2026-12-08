@@ -201,10 +201,6 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
             Household data = EntityManager.GetComponentData<Household>(household);
             var flags = (HouseholdFlags)(wanted.Flags & HouseholdFlagMask);
-            // Arrival at a rented home owns MovedIn on every peer; never import it early. Only families that had
-            // moved in before ever reach a shelter.
-            if ((data.m_Flags & HouseholdFlags.MovedIn) != 0 || IsShelter(property))
-                flags |= HouseholdFlags.MovedIn;
             if (data.m_Flags != flags)
             {
                 data.m_Flags = flags;

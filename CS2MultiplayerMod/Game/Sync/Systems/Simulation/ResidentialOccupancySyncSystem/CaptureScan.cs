@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Text;
 using CS2MultiplayerMod.Game.Sync.Commands;
 using Game.Buildings;
+using Game.Citizens;
+using Game.Common;
 using Game.Prefabs;
 using Game.Simulation;
 using Unity.Collections;
@@ -152,6 +154,33 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 _properties.ResetFilter();
             }
             if (wrapped) PruneHostObservedBucket(bucket);
+        }
+
+        /// <summary>
+        /// Sends a family's property the moment it arrives. Arrival raises no renter event, and the rolling
+        /// scan needs a whole lap to notice it.
+        /// </summary>
+        private void ScanHostArrivals()
+        {
+            if (_hostAwaitingArrival.Count == 0) return;
+            _memberScratch.Clear();
+            foreach (Entity household in _hostAwaitingArrival)
+                if (!EntityManager.Exists(household) || !EntityManager.HasComponent<Household>(household) ||
+                    EntityManager.HasComponent<Deleted>(household) ||
+                    (EntityManager.GetComponentData<Household>(household).m_Flags & HouseholdFlags.MovedIn) != 0)
+                    _memberScratch.Add(household);
+
+            for (int i = 0; i < _memberScratch.Count; i++)
+            {
+                Entity household = _memberScratch[i];
+                _hostAwaitingArrival.Remove(household);
+                if (!EntityManager.Exists(household)) continue;
+                Entity property = HomeOf(household);
+                if (!TryGetHostPropertyIdentity(property, out PropertyIdentity identity)) continue;
+                if (_hostObserved.TryGetValue(property, out HostObserved observed)) observed.Stale = true;
+                Prioritize(property, identity);
+            }
+            _memberScratch.Clear();
         }
 
         /// <summary>Every frame after PropertyProcessingSystem, while RentersUpdated names the property.</summary>

@@ -18,9 +18,12 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     CitizenFlags.FailedEducationBit2 | CitizenFlags.Tourist |
                     CitizenFlags.Commuter);
 
-        // MovedIn stays local: importing it early suppresses CitizensMovedIn and undercounts population.
+        /// <summary>
+        /// MovedIn is what makes a family count as population. Each machine's own trip home set it at another
+        /// time, or never when that trip failed, so it follows the host; channel 10 keeps the arrival counter.
+        /// </summary>
         private const byte HouseholdFlagMask =
-            (byte)(HouseholdFlags.Tourist | HouseholdFlags.Commuter);
+            (byte)(HouseholdFlags.Tourist | HouseholdFlags.Commuter | HouseholdFlags.MovedIn);
 
         /// <summary>
         /// Frames a new household is left alone: its members enter their buffers one frame later, and

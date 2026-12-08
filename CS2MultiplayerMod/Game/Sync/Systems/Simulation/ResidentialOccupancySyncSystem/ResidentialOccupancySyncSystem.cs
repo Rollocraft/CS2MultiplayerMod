@@ -141,6 +141,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             new Dictionary<ulong, Entity>();
         private readonly ConcurrentQueue<ulong> _hostHouseholdOrder = new ConcurrentQueue<ulong>();
         private readonly HashSet<ulong> _hostHouseholdOrderMembers = new HashSet<ulong>();
+        /// <summary>Captured families still on their way to their first home here.</summary>
+        private readonly HashSet<Entity> _hostAwaitingArrival = new HashSet<Entity>();
         private readonly Dictionary<ulong, ulong[]> _hostHouseholdCitizens =
             new Dictionary<ulong, ulong[]>();
 
@@ -393,6 +395,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             if (session.Role == SessionRole.Host)
             {
                 _droppedPages += _propertyState.DropIncoming();
+                ScanHostArrivals();
                 if (_hostScanCadence.TryTakePartition(_simulationSystem.selectedSpeed,
                         UpdatePartitions, out int bucket))
                 {

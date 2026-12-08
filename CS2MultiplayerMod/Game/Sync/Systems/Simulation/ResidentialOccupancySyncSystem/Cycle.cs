@@ -206,6 +206,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             _hostCitizenOrderMembers.Clear();
             while (_hostCitizenOrder.TryDequeue(out ulong discardedTrackedCitizen)) { }
             _hostHouseholds.Clear();
+            _hostAwaitingArrival.Clear();
             _hostRenterMembership.Reset();
             _hostHouseholdOrderMembers.Clear();
             while (_hostHouseholdOrder.TryDequeue(out ulong discardedTrackedHousehold)) { }

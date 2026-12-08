@@ -108,7 +108,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             {
                 folded = HashId(folded, householdId);
                 folded = (folded ^ prefabName.GetHashCode()) * 16777619;
-                // Only bits a receiver installs; MovedIn is local on every peer.
+                // Only bits a receiver installs.
                 folded = (folded ^ ((byte)data.m_Flags & HouseholdFlagMask)) * 16777619;
                 folded = (folded ^ (departing ? 1 : 0)) * 16777619;
                 if (foldEconomy)
