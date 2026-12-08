@@ -181,7 +181,10 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 roadConnectionExpected: command.RoadConnected, source: "growable",
                 authoritativeRoadExpectation: true);
             _buildSync.RealizeSimulationBuilding(prefab, position, rotation, SeedFor(command),
-                (command.Flags & GrowableLifecycleCommand.FlagUnderConstruction) != 0);
+                (command.Flags & GrowableLifecycleCommand.FlagUnderConstruction) != 0,
+                _buildingSettings.IsEmptyIgnoreFilter
+                    ? Entity.Null
+                    : _buildingSettings.GetSingleton<BuildingConfigurationData>().m_ConstructionSurface);
             NoteSelfRealized(prefab, position, command, now);
             _applied.Remember(command.Sequence, now, ReplayWindowMs);
             _gotSpawn++;
