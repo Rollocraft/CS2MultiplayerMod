@@ -323,7 +323,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             var targets = new List<(Entity prefab, Bezier4x3 curve, string name, NetDeleteCommand cmd, long deadline)>();
             for (int i = 0; i < commands.Count; i++)
             {
-                if (_prefabIndex.TryResolve(commands[i].cmd.PrefabName, out Entity prefab))
+                if (_prefabIndex.TryResolveNet(commands[i].cmd.PrefabName, out Entity prefab))
                     targets.Add((prefab, CurveOf(commands[i].cmd), commands[i].cmd.PrefabName,
                         commands[i].cmd, commands[i].deadline));
             }

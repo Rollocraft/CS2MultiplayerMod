@@ -127,7 +127,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         private void ApplyVisual(VisualCustomizationCommand command, long now,
             long retryDeadline, bool allowRetry)
         {
-            if (!_prefabIndex.TryResolve(command.PrefabName, out Entity prefab))
+            if (!_prefabIndex.TryResolveObject(command.PrefabName, out Entity prefab))
             {
                 if (allowRetry)
                     QueueRetry(command, new List<VisualCustomizationTarget>(command.Targets),
@@ -227,7 +227,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
         private void EnsureLocalState(VisualCustomizationCommand command, long now)
         {
-            if (!_prefabIndex.TryResolve(command.PrefabName, out Entity prefab)) return;
+            if (!_prefabIndex.TryResolveObject(command.PrefabName, out Entity prefab)) return;
 
             var used = new HashSet<Entity>();
             bool needsApply = false;

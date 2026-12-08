@@ -127,7 +127,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 NetReplaceCommand cmd, long deadline)>();
             for (int i = 0; i < commands.Count; i++)
             {
-                if (_prefabIndex.TryResolve(commands[i].cmd.PrefabName, out Entity newPrefab))
+                if (_prefabIndex.TryResolveNet(commands[i].cmd.PrefabName, out Entity newPrefab))
                 {
                     Bezier4x3 oldCurve = OldCurveOf(commands[i].cmd);
                     Bezier4x3 newCurve = CurveOf(commands[i].cmd);

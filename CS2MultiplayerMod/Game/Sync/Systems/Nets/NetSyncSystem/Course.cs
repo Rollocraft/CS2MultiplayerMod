@@ -312,15 +312,10 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
 
             Entity subPrefab = Entity.Null;
             if (!string.IsNullOrEmpty(command.SubPrefabName) &&
-                !_prefabIndex.TryResolve(command.SubPrefabName, out subPrefab))
+                !_prefabIndex.TryResolveLane(command.SubPrefabName, out subPrefab))
             {
                 throw new System.InvalidOperationException("Unknown net sub-prefab '" +
                                                            command.SubPrefabName + "'.");
-            }
-            if (subPrefab != Entity.Null && !EntityManager.HasComponent<NetLaneData>(subPrefab))
-            {
-                throw new System.InvalidOperationException("Net sub-prefab '" +
-                    command.SubPrefabName + "' is not a lane prefab.");
             }
             Entity definition = EntityManager.CreateEntity();
             bool completed = false;
