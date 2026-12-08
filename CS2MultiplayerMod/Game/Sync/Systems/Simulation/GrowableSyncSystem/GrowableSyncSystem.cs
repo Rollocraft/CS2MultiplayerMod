@@ -269,9 +269,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
         /// <summary>The prefab half only; see <see cref="IsAutonomousGrowable"/> for origin.</summary>
         private bool IsGrowablePrefab(Entity prefab) =>
-            prefab != Entity.Null && EntityManager.Exists(prefab) &&
-            EntityManager.HasComponent<SpawnableBuildingData>(prefab) &&
-            !EntityManager.HasComponent<SignatureBuildingData>(prefab);
+            Game17Types.IsZoneGrown(EntityManager, prefab);
 
         /// <summary>
         /// A simulation-grown zoned building; specialized-industry placements share the data, so origin

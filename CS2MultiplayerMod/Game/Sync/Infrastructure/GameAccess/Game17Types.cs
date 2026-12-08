@@ -37,6 +37,23 @@ namespace CS2MultiplayerMod.Game.Sync.Infrastructure
         private static bool IsOverlayDistrict(EntityManager em, Entity entity) =>
             em.HasComponent<OverlayDistrict>(entity);
 
+        private static readonly bool HasPlaceableZoned =
+            GameAssembly.GetType("Game.Prefabs.PlaceableZonedBuildingData") != null;
+
+        /// <summary>
+        /// Zoning grows this building and no player can place it. 1.7.0 park shops are zoned and placeable
+        /// without being signature buildings.
+        /// </summary>
+        internal static bool IsZoneGrown(EntityManager em, Entity prefab) =>
+            prefab != Entity.Null && em.Exists(prefab) &&
+            em.HasComponent<global::Game.Prefabs.SpawnableBuildingData>(prefab) &&
+            !em.HasComponent<global::Game.Prefabs.SignatureBuildingData>(prefab) &&
+            !(HasPlaceableZoned && IsPlaceableZoned(em, prefab));
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool IsPlaceableZoned(EntityManager em, Entity prefab) =>
+            em.HasComponent<global::Game.Prefabs.PlaceableZonedBuildingData>(prefab);
+
         private static readonly bool HasNetPlacementColor =
             GameAssembly.GetType("Game.Tools.ColorVariationDefinition") != null;
 

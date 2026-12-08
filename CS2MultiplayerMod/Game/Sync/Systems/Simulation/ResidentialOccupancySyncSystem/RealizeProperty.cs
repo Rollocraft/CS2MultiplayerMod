@@ -448,8 +448,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
             bool canRepairPrefab = _prefabIndex.TryResolve(cached.Identity.PrefabName,
                     candidate => EntityManager.HasComponent<BuildingPropertyData>(candidate) &&
-                                 EntityManager.HasComponent<SpawnableBuildingData>(candidate) &&
-                                 !EntityManager.HasComponent<SignatureBuildingData>(candidate),
+                                 Game17Types.IsZoneGrown(EntityManager, candidate),
                     out Entity hostPrefab) && hostPrefab != Entity.Null;
             if (canRepairPrefab)
             {

@@ -109,7 +109,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             var position = new float3(command.AnchorX, command.AnchorY, command.AnchorZ);
 
             if (!_prefabIndex.TryResolve(command.PrefabName,
-                    candidate => EntityManager.HasComponent<SpawnableBuildingData>(candidate),
+                    IsGrowablePrefab,
                     out Entity prefab))
             {
                 // Missing asset or not a zoned building; not retryable.
@@ -197,7 +197,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             var position = new float3(command.AnchorX, command.AnchorY, command.AnchorZ);
 
             if (!_prefabIndex.TryResolve(command.PrefabName,
-                    candidate => EntityManager.HasComponent<SpawnableBuildingData>(candidate),
+                    IsGrowablePrefab,
                     out Entity prefab))
             {
                 _unknownPrefab++;
