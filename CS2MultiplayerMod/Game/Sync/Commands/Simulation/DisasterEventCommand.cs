@@ -11,11 +11,15 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
 
         /// <summary>Tsunami / sea-level surge - a global water-height curve.</summary>
         WaterLevelChange = 2,
+
+        /// <summary>Host only: where a phenomenon under way is now. Each machine nudges its path at random.</summary>
+        PhenomenonTrack = 3,
     }
 
     /// <summary>
-    /// A disaster start: where, size, duration, strength; each machine then runs it. Timings are
-    /// relative to the receiver's <c>frameIndex</c>, since frame counters differ per machine.
+    /// A disaster start (where, size, duration, strength), which each machine then runs, or the host's
+    /// position for one under way. Timings are relative to the receiver's <c>frameIndex</c>, since frame
+    /// counters differ per machine.
     /// </summary>
     public sealed class DisasterEventCommand : ISimulationCommand
     {
@@ -42,10 +46,13 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         /// <summary>Frames the event stays active once started.</summary>
         public int DurationFrames;
 
-        // --- WeatherPhenomenon ---
+        // --- WeatherPhenomenon, PhenomenonTrack ---
         public float PhenomenonX, PhenomenonY, PhenomenonZ;
         public float HotspotX, HotspotY, HotspotZ;
         public float PhenomenonRadius, HotspotRadius, LightningTimer;
+
+        // --- PhenomenonTrack ---
+        public float VelocityX, VelocityZ;
 
         // --- WaterLevelChange ---
         public float MaxIntensity, DangerHeight, DirectionX, DirectionZ;
@@ -59,7 +66,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             writer.WriteString(PrefabName);
             writer.WriteInt(StartDelayFrames);
             writer.WriteInt(DurationFrames);
-            if (Kind == DisasterKind.WeatherPhenomenon)
+            if (Kind != DisasterKind.WaterLevelChange)
             {
                 writer.WriteFloat(PhenomenonX);
                 writer.WriteFloat(PhenomenonY);
@@ -70,6 +77,11 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                 writer.WriteFloat(PhenomenonRadius);
                 writer.WriteFloat(HotspotRadius);
                 writer.WriteFloat(LightningTimer);
+                if (Kind == DisasterKind.PhenomenonTrack)
+                {
+                    writer.WriteFloat(VelocityX);
+                    writer.WriteFloat(VelocityZ);
+                }
             }
             else
             {
@@ -83,7 +95,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public void Read(NetworkReader reader)
         {
             byte kind = reader.ReadByte();
-            if (kind != (byte)DisasterKind.WeatherPhenomenon && kind != (byte)DisasterKind.WaterLevelChange)
+            if (kind < (byte)DisasterKind.WeatherPhenomenon || kind > (byte)DisasterKind.PhenomenonTrack)
                 throw new ProtocolException("Unknown disaster kind " + kind + ".");
             Kind = (DisasterKind)kind;
 
@@ -91,7 +103,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             StartDelayFrames = ReadFrames(reader, "start delay");
             DurationFrames = ReadFrames(reader, "duration");
 
-            if (Kind == DisasterKind.WeatherPhenomenon)
+            if (Kind != DisasterKind.WaterLevelChange)
             {
                 PhenomenonX = WireGuard.ReadCoordinate(reader);
                 PhenomenonY = WireGuard.ReadCoordinate(reader);
@@ -102,6 +114,11 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                 PhenomenonRadius = ReadExtent(reader, "phenomenon radius");
                 HotspotRadius = ReadExtent(reader, "hotspot radius");
                 LightningTimer = ReadExtent(reader, "lightning timer");
+                if (Kind == DisasterKind.PhenomenonTrack)
+                {
+                    VelocityX = WireGuard.ReadCoordinate(reader);
+                    VelocityZ = WireGuard.ReadCoordinate(reader);
+                }
             }
             else
             {
@@ -137,7 +154,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
 
         private void ValidateForWrite()
         {
-            if (Kind != DisasterKind.WeatherPhenomenon && Kind != DisasterKind.WaterLevelChange)
+            if (Kind < DisasterKind.WeatherPhenomenon || Kind > DisasterKind.PhenomenonTrack)
                 throw new ProtocolException("Unknown disaster kind " + (byte)Kind + ".");
             if (string.IsNullOrEmpty(PrefabName) || PrefabName.Length > WireGuard.MaxNameLength)
                 throw new ProtocolException("Invalid disaster prefab name.");
@@ -148,7 +165,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             ValidateFrames(StartDelayFrames, "start delay");
             ValidateFrames(DurationFrames, "duration");
 
-            if (Kind == DisasterKind.WeatherPhenomenon)
+            if (Kind != DisasterKind.WaterLevelChange)
             {
                 ValidateCoordinate(PhenomenonX, "phenomenon X");
                 ValidateCoordinate(PhenomenonY, "phenomenon Y");
@@ -159,6 +176,8 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                 ValidateExtent(PhenomenonRadius, "phenomenon radius");
                 ValidateExtent(HotspotRadius, "hotspot radius");
                 ValidateExtent(LightningTimer, "lightning timer");
+                ValidateCoordinate(VelocityX, "velocity X");
+                ValidateCoordinate(VelocityZ, "velocity Z");
             }
             else
             {
