@@ -3,12 +3,11 @@ import { useLocalization } from "cs2/l10n";
 import { Portal } from "cs2/ui";
 import { CSSProperties, useEffect, useState } from "react";
 
+type Entity = { index: number; version: number };
+
 const inSession$ = bindValue<boolean>("cs2mp", "inSession", false);
-const unlockedMilestone$ = bindValue<{ index: number; version: number }>(
-    "milestone",
-    "unlockedMilestone",
-    { index: 0, version: 0 },
-);
+const unlockedMilestone$ = bindValue<Entity>("milestone", "unlockedMilestone", { index: 0, version: 0 });
+const unlockedSignatures$ = bindValue<Entity[]>("signatureBuildings", "unlockedSignatures", []);
 const AUTO_DISMISS_MS = 10_000;
 
 const styles: Record<string, CSSProperties> = {
@@ -53,17 +52,24 @@ const styles: Record<string, CSSProperties> = {
     },
 };
 
-// The vanilla milestone dialog blocks its local simulation-continue response
-// until clearUnlockedMilestone is fired. In multiplayer, dismiss it after a
-// short grace period so an AFK player cannot hold the whole session paused.
-export const MilestoneAutoDismiss = () => {
+const isSet = (entity?: Entity | null) => entity != null && (entity.index !== 0 || entity.version !== 0);
+
+// The vanilla milestone and new-building dialogs block their local
+// simulation-continue response until they are closed. In multiplayer, dismiss
+// them after a short grace period so an AFK player cannot hold the whole session
+// paused. The game shows the milestone first, then one queued building at a time;
+// each dialog gets its own countdown.
+export const UnlockAutoDismiss = () => {
     const { translate } = useLocalization();
     const inSession = useValue(inSession$);
-    const unlocked = useValue(unlockedMilestone$);
+    const milestone = useValue(unlockedMilestone$);
+    const signatures = useValue(unlockedSignatures$);
     const [remainingMs, setRemainingMs] = useState(AUTO_DISMISS_MS);
+    const isMilestone = isSet(milestone);
+    const unlocked = isMilestone ? milestone : signatures?.[0];
     const unlockedIndex = unlocked?.index ?? 0;
     const unlockedVersion = unlocked?.version ?? 0;
-    const active = inSession && (unlockedIndex !== 0 || unlockedVersion !== 0);
+    const active = inSession && isSet(unlocked);
 
     useEffect(() => {
         if (!active) return;
@@ -77,9 +83,10 @@ export const MilestoneAutoDismiss = () => {
             window.clearInterval(interval);
             setRemainingMs(0);
             try {
-                trigger("milestone", "clearUnlockedMilestone");
+                if (isMilestone) trigger("milestone", "clearUnlockedMilestone");
+                else trigger("signatureBuildings", "removeUnlockedSignature");
             } catch (e) {
-                console.warn("[cs2mp] Could not dismiss the milestone popup automatically.", e);
+                console.warn("[cs2mp] Could not dismiss the unlock popup automatically.", e);
             }
         }, AUTO_DISMISS_MS);
 
@@ -87,7 +94,7 @@ export const MilestoneAutoDismiss = () => {
             window.clearInterval(interval);
             window.clearTimeout(timeout);
         };
-    }, [active, unlockedIndex, unlockedVersion]);
+    }, [active, isMilestone, unlockedIndex, unlockedVersion]);
 
     if (!active) return null;
 
