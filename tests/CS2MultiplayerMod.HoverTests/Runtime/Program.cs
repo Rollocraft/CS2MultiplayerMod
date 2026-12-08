@@ -69,9 +69,40 @@ var deleted = Definition(underground, -20);
 em.SetComponentData(deleted, new CreationDefinition { m_Prefab = underground, m_Flags = CreationFlags.Delete });
 capture.ObserveHoverDefinitions(new NativeArray<Entity>(deleted));
 Check(capture.Capture().Length == 0, "deletion definition is not a placement");
-var tooMany = Enumerable.Range(0, 20).Select(_ => Definition(underground, -20)).ToArray();
+var tooMany = Enumerable.Range(0, PlayerHoverShape.MaxShapes + 12).Select(_ => Definition(underground, -20)).ToArray();
 capture.ObserveHoverDefinitions(new NativeArray<Entity>(tooMany));
 Check(capture.Capture().Length == PlayerHoverShape.MaxShapes, "preview count remains bounded");
+
+// The tool's grid: one course per block, rows and columns interleaved, every other street drawn backwards.
+Entity Block(float3 from, float3 to, bool backwards) => em.Create(new CreationDefinition { m_Prefab = surface },
+    new NetCourse { m_Length = math.distance(from, to), m_Curve = backwards ? NetUtils_Straight(to, from) : NetUtils_Straight(from, to) });
+Bezier4x3 NetUtils_Straight(float3 a, float3 d) => new(a, math.lerp(a, d, 1f / 3f), math.lerp(a, d, 2f / 3f), d);
+float3 Corner(int x, int y) => new(1000f + x * 208f + y * 3f, 400f + x * 2f - y * 1.5f, -900f + y * 112f - x * 5f);
+Entity[] Grid(int columns, int rows)
+{
+    var blocks = new List<Entity>();
+    for (int y = 0; y <= rows; y++)
+    {
+        for (int x = 0; x < columns; x++) blocks.Add(Block(Corner(x, y), Corner(x + 1, y), (y & 1) == 1 || y == rows));
+        for (int x = 0; y < rows && x <= columns; x++) blocks.Add(Block(Corner(x, y), Corner(x, y + 1), ((columns - x) & 1) == 1 || x == 0));
+    }
+    return blocks.ToArray();
+}
+bool Near(HoverPoint p, float3 q) => math.distance(new float3(p.X, p.Y, p.Z), q) < 0.1f;
+foreach (var (columns, rows) in new[] { (1, 1), (3, 2), (5, 10), (10, 20) })
+{
+    capture.ObserveHoverDefinitions(new NativeArray<Entity>(Grid(columns, rows)));
+    var streets = capture.Capture();
+    Check(streets.Length == columns + rows + 2, $"a {columns}x{rows} grid is shown as its {columns + rows + 2} streets, not {streets.Length}");
+    for (int y = 0; y <= rows; y++)
+        Check(streets.Any(s => (Near(s.A, Corner(0, y)) && Near(s.D, Corner(columns, y))) || (Near(s.D, Corner(0, y)) && Near(s.A, Corner(columns, y)))), "every row spans the whole grid");
+    for (int x = 0; x <= columns; x++)
+        Check(streets.Any(s => (Near(s.A, Corner(x, 0)) && Near(s.D, Corner(x, rows))) || (Near(s.D, Corner(x, 0)) && Near(s.A, Corner(x, rows)))), "every column spans the whole grid");
+}
+capture.ObserveHoverDefinitions(new NativeArray<Entity>(Block(new(0, 0, 0), new(100, 0, 0), false), Block(new(100, 0, 0), new(200, 0, 20), false)));
+Check(capture.Capture().Length == 2, "a bend keeps both courses");
+capture.ObserveHoverDefinitions(new NativeArray<Entity>(Block(new(0, 0, 0), new(100, 0, 0), false), Block(new(100, 0, 0), new(200, 12, 0), false)));
+Check(capture.Capture().Length == 2, "a ramp after a flat stretch keeps its own height");
 tools.activeTool = new ToolBaseSystem();
 var raycast = capture.World.GetOrCreateSystemManaged<ToolRaycastSystem>();
 raycast.HasHit = true;

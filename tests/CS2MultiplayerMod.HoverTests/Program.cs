@@ -57,8 +57,11 @@ static class Program
                 Reject(() => Codec.Decode(wire.Take(length).ToArray()), "truncated geometry");
         }
         Assert(((PlayerStateMessage)Codec.Decode(Codec.Encode(State()))).Hover.Length == 0, "explicit clear");
-        Assert(Codec.Encode(State(Enumerable.Repeat(Shape(), 8).ToArray())).Length == 549, "bounded maximum packet");
-        Reject(() => Codec.Encode(State(Enumerable.Repeat(Shape(), 9).ToArray())), "too many outbound shapes");
+        byte[] largest = Codec.Encode(State(Enumerable.Repeat(Shape(), PlayerHoverShape.MaxShapes).ToArray()));
+        Assert(largest.Length == 53 + PlayerHoverShape.MaxShapes * PlayerHoverShape.WireSize && largest.Length < 4096,
+            "bounded maximum packet");
+        Assert(((PlayerStateMessage)Codec.Decode(largest)).Hover.Length == PlayerHoverShape.MaxShapes, "maximum packet is accepted");
+        Reject(() => Codec.Encode(State(Enumerable.Repeat(Shape(), PlayerHoverShape.MaxShapes + 1).ToArray())), "too many outbound shapes");
         var good = Codec.Encode(State(Shape()));
         foreach (int offset in new[] { 96, 100 })
             foreach (float invalid in new[] { float.NaN, float.PositiveInfinity, WireGuard.MaxCoordinate + 1 })
