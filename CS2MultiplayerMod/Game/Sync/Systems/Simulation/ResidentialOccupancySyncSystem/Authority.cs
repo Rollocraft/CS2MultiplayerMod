@@ -6,8 +6,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
     public partial class ResidentialOccupancySyncSystem
     {
         /// <summary>
-        /// Lifecycle systems a client must not run once the host owns households: they create and split
-        /// households, choose homes and add pets, and would race the host's next correction. Sickness and
+        /// Lifecycle systems a client must not run once the host owns households: they create, split and
+        /// merge households, choose homes and add pets, and would race the host's next correction. Sickness and
         /// death checks are held because they draw from RandomSeed.Next(). Deliberately left running:
         /// HouseholdBehaviorSystem (shopping and car demand; its move proposals are stripped at the
         /// lifecycle boundary), the move-away/remove systems (they execute host removals), property,
@@ -21,6 +21,9 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             typeof(global::Game.Simulation.HouseholdPetSpawnSystem),
             typeof(global::Game.Simulation.BirthSystem),
             typeof(global::Game.Simulation.LeaveHouseholdSystem),
+            typeof(global::Game.Simulation.DivorceSystem),
+            typeof(global::Game.Simulation.LookForPartnerSystem),
+            typeof(global::Game.Simulation.PartnerSystem),
             typeof(global::Game.Simulation.SicknessCheckSystem),
             typeof(global::Game.Simulation.DeathCheckSystem));
 
