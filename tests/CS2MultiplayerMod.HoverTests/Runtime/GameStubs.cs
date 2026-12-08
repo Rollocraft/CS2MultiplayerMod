@@ -210,13 +210,13 @@ namespace CS2MultiplayerMod.Game.Sync.Players
             public int HoverCount;
         }
         private bool SphereVisible(float3 p, float radius) => true;
-        public List<global::Game.Rendering.OverlayRenderSystem.Draw> Render(PlayerHoverShape shape)
+        public List<global::Game.Rendering.OverlayRenderSystem.Draw> Render(params PlayerHoverShape[] shapes)
         {
             _hoverTerrain ??= new global::Game.Simulation.TerrainSystem();
             var result = new List<global::Game.Rendering.OverlayRenderSystem.Draw>();
             var buffer = new global::Game.Rendering.OverlayRenderSystem.Buffer { Draws = result };
             var trail = new Trail();
-            trail.Hover[0] = shape; trail.HoverCount = 1;
+            shapes.CopyTo(trail.Hover, 0); trail.HoverCount = shapes.Length;
             DrawHover(buffer, trail, new UnityEngine.Color(1, 1, 1), false);
             return result;
         }

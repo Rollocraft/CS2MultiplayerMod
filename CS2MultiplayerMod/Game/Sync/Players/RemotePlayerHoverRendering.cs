@@ -15,8 +15,14 @@ namespace CS2MultiplayerMod.Game.Sync.Players
         private const float HoverWidthPerMetre = 0.005f;
         private const float HoverMaxLineWidth = 14f;
 
-        /// <summary>Steps the curve outline is drawn in; a road edge is two lines of these.</summary>
-        private const int CurveSteps = 16;
+        /// <summary>
+        /// Spacing of a road outline's steps, each one terrain sample per road edge. Stretched once all of a
+        /// partner's roads together would need more than the maximum.
+        /// </summary>
+        private const float CurveStepMetres = 16f;
+        private const int MinCurveSteps = 8;
+        private const int MaxCurveSteps = 768;
+        private const int CurveCullSteps = 4;
 
         /// <summary>Eases an outline onto a newly received shape rather than snapping it there.</summary>
         private const float HoverBlendSeconds = 0.07f;
@@ -75,9 +81,10 @@ namespace CS2MultiplayerMod.Game.Sync.Players
             {
                 // Include the surface projection in culling, even when the course is deep below it.
                 var curve = new Bezier4x3(a, Vector(shape.B), Vector(shape.C), Vector(shape.D));
-                for (int step = 0; step <= CurveSteps; step++)
+                for (int step = 0; step <= CurveCullSteps; step++)
                 {
-                    float3 surface = SurfacePoint(MathUtils.Position(curve, (float)step / CurveSteps));
+                    float3 surface = MathUtils.Position(curve, (float)step / CurveCullSteps);
+                    surface.y = math.max(surface.y, SurfaceHeight(surface));
                     min = math.min(min, surface);
                     max = math.max(max, surface);
                 }
@@ -90,6 +97,11 @@ namespace CS2MultiplayerMod.Game.Sync.Players
         {
             using (Diagnostics.SyncProfiler.Measure("PartnerHover.Draw"))
             {
+                float roadLength = 0f;
+                for (int i = 0; i < trail.HoverCount; i++)
+                    if (trail.Hover[i].Kind == PlayerHoverKind.Curve) roadLength += CurveLength(trail.Hover[i]);
+                float spacing = math.max(CurveStepMetres, roadLength / MaxCurveSteps);
+
                 for (int i = 0; i < trail.HoverCount; i++)
                 {
                     PlayerHoverShape shape = trail.Hover[i];
@@ -109,31 +121,37 @@ namespace CS2MultiplayerMod.Game.Sync.Players
                             DrawQuad(buffer, color, line, a, b, c, d);
                             break;
                         case PlayerHoverKind.Curve:
-                            bool narrow = shape.Width <= line * 2f;
+                            bool narrow = shape.Width <= HoverWidth((a + d) * 0.5f) * 2f;
+                            int steps = math.clamp((int)math.ceil(CurveLength(shape) / spacing),
+                                MinCurveSteps, MaxCurveSteps);
                             // Two thin edges show the road width without a large translucent fill.
-                            float3 lastLeft = default, lastRight = default, lastPoint = default;
-                            for (int step = 0; step <= CurveSteps; step++)
+                            float3 lastLeft = default, lastRight = default;
+                            bool lastLeftBuried = false, lastRightBuried = false;
+                            for (int step = 0; step <= steps; step++)
                             {
-                                float t = (float)step / CurveSteps, u = 1f - t;
+                                float t = (float)step / steps, u = 1f - t;
                                 float3 point = u * u * u * a + 3f * u * u * t * b +
                                     3f * u * t * t * c + t * t * t * d;
                                 float3 tangent = u * u * (b - a) + 2f * u * t * (c - b) + t * t * (d - c);
                                 float3 side = math.normalizesafe(new float3(-tangent.z, 0f, tangent.x),
                                     new float3(1f, 0f, 0f)) * (shape.Width * 0.5f);
+                                // A long street is near at one end and far at the other.
+                                line = HoverWidth(point);
+                                if (narrow) side = default;
                                 float3 left = point + side, right = point - side;
-                                if (!narrow && (step == 0 || step == CurveSteps))
-                                    DrawNetworkLine(buffer, color, line, left, right);
+                                bool leftBuried = Buried(left), rightBuried = narrow ? leftBuried : Buried(right);
+                                if (!narrow && (step == 0 || step == steps))
+                                    DrawNetworkLine(buffer, color, line, left, right, leftBuried || rightBuried);
                                 if (step != 0)
                                 {
-                                    if (narrow)
-                                        DrawNetworkLine(buffer, color, math.max(shape.Width, line), lastPoint, point);
-                                    else
-                                    {
-                                        DrawNetworkLine(buffer, color, line, lastLeft, left);
-                                        DrawNetworkLine(buffer, color, line, lastRight, right);
-                                    }
+                                    DrawNetworkLine(buffer, color, narrow ? math.max(shape.Width, line) : line,
+                                        lastLeft, left, lastLeftBuried || leftBuried);
+                                    if (!narrow)
+                                        DrawNetworkLine(buffer, color, line, lastRight, right,
+                                            lastRightBuried || rightBuried);
                                 }
-                                lastLeft = left; lastRight = right; lastPoint = point;
+                                lastLeft = left; lastRight = right;
+                                lastLeftBuried = leftBuried; lastRightBuried = rightBuried;
                             }
                             break;
                     }
@@ -144,20 +162,23 @@ namespace CS2MultiplayerMod.Game.Sync.Players
         private global::Game.Simulation.TerrainSystem _hoverTerrain;
         private global::Game.Simulation.TerrainHeightData _hoverHeights;
 
-        private float3 SurfacePoint(float3 point)
+        private float SurfaceHeight(float3 point) =>
+            global::Game.Simulation.TerrainUtils.SampleHeight(ref _hoverHeights, point);
+
+        private bool Buried(float3 point) => SurfaceHeight(point) > point.y + 0.1f;
+
+        /// <summary>Between the chord and the control polygon; only the step count depends on it.</summary>
+        private static float CurveLength(PlayerHoverShape shape)
         {
-            point.y = math.max(point.y,
-                global::Game.Simulation.TerrainUtils.SampleHeight(ref _hoverHeights, point));
-            return point;
+            float3 a = Vector(shape.A), b = Vector(shape.B), c = Vector(shape.C), d = Vector(shape.D);
+            return (math.distance(a, d) + math.distance(a, b) + math.distance(b, c) + math.distance(c, d)) * 0.5f;
         }
 
-        private void DrawNetworkLine(OverlayRenderSystem.Buffer buffer, Color color, float width,
-            float3 a, float3 b)
+        private static void DrawNetworkLine(OverlayRenderSystem.Buffer buffer, Color color, float width,
+            float3 a, float3 b, bool buried)
         {
             if (math.distancesq(a, b) <= 0.0001f) return;
-            float3 middle = (a + b) * 0.5f;
-            if (SurfacePoint(a).y > a.y + 0.1f || SurfacePoint(b).y > b.y + 0.1f ||
-                SurfacePoint(middle).y > middle.y + 0.1f)
+            if (buried)
             {
                 // Projected lines follow terrain between samples; elevated sections keep their height.
                 buffer.DrawLine(color, color, 0f, OverlayRenderSystem.StyleFlags.Projected,

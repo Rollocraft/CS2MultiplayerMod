@@ -99,6 +99,25 @@ foreach (var (columns, rows) in new[] { (1, 1), (3, 2), (5, 10), (10, 20) })
     for (int x = 0; x <= columns; x++)
         Check(streets.Any(s => (Near(s.A, Corner(x, 0)) && Near(s.D, Corner(x, rows))) || (Near(s.D, Corner(x, 0)) && Near(s.A, Corner(x, rows)))), "every column spans the whole grid");
 }
+// A joined street is far longer than a block, so its outline has to keep following the ground.
+capture.ObserveHoverDefinitions(new NativeArray<Entity>(Enumerable.Range(0, 10).Select(x => Block(new(x * 200f, 5, 0), new(x * 200f + 200f, 5, 0), false)).ToArray()));
+var street = capture.Capture().Single();
+TerrainUtils.Height = p => p.x > 1010 && p.x < 1050 ? 30 : 0;
+var overHill = renderer.Render(street);
+Check(overHill.Where(d => d.Style != 0).Any(d => d.Line.a.x >= 1000 && d.Line.b.x <= 1060), "a 40 m hill under a 2 km street is not stepped over");
+Check(overHill.Count(d => d.Style != 0) < overHill.Count / 10, "the rest of the street stays unprojected");
+int samples = 0;
+int Samples(params PlayerHoverShape[] shapes) { samples = 0; renderer.Render(shapes); return samples; }
+TerrainUtils.Height = _ => { samples++; return 0; };
+Check(Samples(NewRoad(200)) <= 30, "one block costs a few terrain samples");
+capture.ObserveHoverDefinitions(new NativeArray<Entity>(Grid(10, 20)));
+Check(Samples(capture.Capture()) <= 2 * (768 + 2 * 32), "a huge grid stays within its sample budget");
+TerrainUtils.Height = _ => 0;
+PlayerHoverShape NewRoad(float length)
+{
+    capture.ObserveHoverDefinitions(new NativeArray<Entity>(Block(new(0, 0, 0), new(length, 0, 0), false)));
+    return capture.Capture().Single();
+}
 capture.ObserveHoverDefinitions(new NativeArray<Entity>(Block(new(0, 0, 0), new(100, 0, 0), false), Block(new(100, 0, 0), new(200, 0, 20), false)));
 Check(capture.Capture().Length == 2, "a bend keeps both courses");
 capture.ObserveHoverDefinitions(new NativeArray<Entity>(Block(new(0, 0, 0), new(100, 0, 0), false), Block(new(100, 0, 0), new(200, 12, 0), false)));
