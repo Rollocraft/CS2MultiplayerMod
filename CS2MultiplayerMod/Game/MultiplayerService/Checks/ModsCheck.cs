@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Reflection;
 using Colossal.IO.AssetDatabase;
-using Colossal.PSI.Common;
 using CS2MultiplayerMod.Core.Diagnostics;
 using CS2MultiplayerMod.Core.Protocol.Messages;
 using CS2MultiplayerMod.Game.Diagnostics;
@@ -193,46 +191,33 @@ namespace CS2MultiplayerMod.Game
         }
 
         /// <summary>
-        /// Mods the active playset enables, from the local mod cache (no network, but it blocks the calling
-        /// thread). False when no backend was reachable. Reflection over the platform's instance: naming its
-        /// assembly would make stores without it refuse to load this mod.
+        /// Mods the active playset enables, as the asset database has them loaded. False when there is no
+        /// Paradox Mods source. Never name the platform's own assembly here: stores without it would refuse
+        /// to load this mod.
         /// </summary>
         private static bool TryReadActivePlayset(out string[] names, List<string> manifest)
         {
             names = Array.Empty<string>();
             try
             {
-                PlatformManager platform = PlatformManager.instance;
-                if (platform == null) return false;
+                if (!(AssetDatabase<ParadoxMods>.instance?.dataSource is ParadoxModsDataSource source))
+                    return false;
 
-                foreach (IModSupport backend in platform.modsBackends)
+                var found = new List<string>();
+                foreach (PlaysetMod mod in source.GetActiveMods())
                 {
-                    if (backend == null) continue;
-
-                    MethodInfo method = backend.GetType().GetMethod(
-                        "GetModsInActivePlaysetSync",
-                        BindingFlags.Public | BindingFlags.Instance,
-                        null, Type.EmptyTypes, null);
-                    if (method == null) continue;
-
-                    if (!(method.Invoke(backend, null) is IEnumerable<PlaysetMod> mods)) continue;
-
-                    var found = new List<string>();
-                    foreach (PlaysetMod mod in mods)
-                    {
-                        if (IsSelf(mod)) continue;
-                        if (!ClientOnlyPlatformIds.Contains(mod.id ?? "") && !IsClientOnlyName(mod.displayName))
-                            manifest.Add(ModManifestEntry.Format(mod.id,
-                                string.IsNullOrEmpty(mod.version) ? mod.userModVersion : mod.version,
-                                PlaysetName(mod)));
-                        if (IsOfficiallySupported(mod)) continue;
-                        string name = PlaysetName(mod);
-                        if (!string.IsNullOrEmpty(name)) found.Add(name);
-                    }
-
-                    names = found.ToArray();
-                    return true;
+                    if (IsSelf(mod)) continue;
+                    if (!ClientOnlyPlatformIds.Contains(mod.id ?? "") && !IsClientOnlyName(mod.displayName))
+                        manifest.Add(ModManifestEntry.Format(mod.id,
+                            string.IsNullOrEmpty(mod.version) ? mod.userModVersion : mod.version,
+                            PlaysetName(mod)));
+                    if (IsOfficiallySupported(mod)) continue;
+                    string name = PlaysetName(mod);
+                    if (!string.IsNullOrEmpty(name)) found.Add(name);
                 }
+
+                names = found.ToArray();
+                return true;
             }
             catch (Exception ex)
             {
