@@ -85,6 +85,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             Register(new ParkLevelStateChannel());
             Register(new DevTreePointsStateChannel());
             Register(new TourismStateChannel());
+            // Apart from the figures above: those are compared byte for byte in a state repair.
+            Register(new VisitorCountChannel());
             Register(new StatisticsStateChannel());
             // Displayed tax amounts come from taxable-income statistics, apart from the editable rates.
             Register(new TaxIncomeStateChannel());
