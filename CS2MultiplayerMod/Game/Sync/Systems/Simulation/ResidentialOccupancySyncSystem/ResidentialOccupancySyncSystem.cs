@@ -310,8 +310,10 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             _propertyProcessing = World.GetOrCreateSystemManaged<PropertyProcessingSystem>();
             _properties = GetEntityQuery(new EntityQueryDesc
             {
-                All = SyncQuery.ReadOnly<Building, ResidentialProperty, Renter, PrefabRef,
+                All = SyncQuery.ReadOnly<Building, Renter, PrefabRef,
                     global::Game.Objects.Transform, UpdateFrame>(),
+                // Parks shelter the homeless.
+                Any = SyncQuery.ReadOnly<ResidentialProperty, global::Game.Buildings.Park>(),
                 None = SyncQuery.ReadOnly<Temp, Deleted, Owner>(),
             });
             _bootstrapHouseholds = GetEntityQuery(new EntityQueryDesc
@@ -327,15 +329,14 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     global::Game.Citizens.HouseholdMember, PrefabRef>(),
                 None = SyncQuery.ReadOnly<Deleted, Temp>(),
             });
-            // Homeless households on a client. Tourists and commuters are not ours; CurrentBuilding means
-            // still arriving.
+            // Families without a rented home on a client; those in a shelter are skipped one by one. Tourists and
+            // commuters are not ours; CurrentBuilding means still arriving.
             _unreachableHouseholds = GetEntityQuery(new EntityQueryDesc
             {
                 All = SyncQuery.ReadOnly<global::Game.Citizens.Household, PrefabRef>(),
-                None = SyncQuery.ReadOnly<PropertyRenter, global::Game.Citizens.HomelessHousehold,
-                    global::Game.Agents.MovingAway, global::Game.Citizens.CurrentBuilding,
-                    global::Game.Citizens.TouristHousehold, global::Game.Citizens.CommuterHousehold,
-                    Deleted, Temp>(),
+                None = SyncQuery.ReadOnly<PropertyRenter, global::Game.Agents.MovingAway,
+                    global::Game.Citizens.CurrentBuilding, global::Game.Citizens.TouristHousehold,
+                    global::Game.Citizens.CommuterHousehold, Deleted, Temp>(),
             });
             _departingHouseholds = GetEntityQuery(new EntityQueryDesc
             {

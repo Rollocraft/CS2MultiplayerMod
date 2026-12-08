@@ -13,9 +13,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
     {
         private bool IsHouseholdAtProperty(Entity household, Entity property)
         {
-            if (!EntityManager.HasComponent<PropertyRenter>(household) ||
-                EntityManager.GetComponentData<PropertyRenter>(household).m_Property != property)
-                return false;
+            if (HomeOf(household) != property) return false;
             var renters = new BufferEdit<Renter>(EntityManager, property);
             bool found = false;
             for (int i = renters.Length - 1; i >= 0; i--)
@@ -59,8 +57,9 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         {
             _authorizedMoveAways.Remove(household);
             RemoveRenterReference(property, household);
-            if (EntityManager.HasComponent<PropertyRenter>(household))
-                EntityManager.RemoveComponent<PropertyRenter>(household);
+            EntityManager.RemoveComponent<PropertyRenter>(household);
+            if (EntityManager.HasComponent<HomelessHousehold>(household))
+                EntityManager.SetComponentData(household, default(HomelessHousehold));
             if (EntityManager.HasComponent<PropertySeeker>(household))
                 EntityManager.SetComponentEnabled<PropertySeeker>(household, false);
             _pendingMoveIns.Remove(householdId);
@@ -82,21 +81,28 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             EntityManager.AddComponentData(update, new RentersUpdated(property));
         }
 
-        private int FreeResidentialSlots(Entity property)
+        /// <summary>Families a building takes; a shelter holds one per four lot cells, as the game counts.</summary>
+        private int HouseholdCapacity(Entity property)
         {
             Entity prefab = EntityManager.GetComponentData<PrefabRef>(property).m_Prefab;
-            if (!EntityManager.HasComponent<BuildingPropertyData>(prefab)) return 0;
-            int capacity = EntityManager.GetComponentData<BuildingPropertyData>(prefab)
-                .CountProperties(global::Game.Zones.AreaType.Residential);
+            if (EntityManager.HasComponent<BuildingPropertyData>(prefab))
+                return EntityManager.GetComponentData<BuildingPropertyData>(prefab)
+                    .CountProperties(global::Game.Zones.AreaType.Residential);
+            if (!EntityManager.HasComponent<BuildingData>(prefab)) return 0;
+            Unity.Mathematics.int2 lot = EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize;
+            return lot.x * lot.y / 4;
+        }
+
+        private int FreeResidentialSlots(Entity property)
+        {
+            int capacity = HouseholdCapacity(property);
             DynamicBuffer<Renter> renters = EntityManager.GetBuffer<Renter>(property, true);
             for (int i = 0; i < renters.Length; i++)
             {
                 Entity renter = renters[i].m_Renter;
                 if (renter == Entity.Null || !EntityManager.Exists(renter) ||
                     !EntityManager.HasComponent<Household>(renter) ||
-                    EntityManager.HasComponent<Deleted>(renter) ||
-                    !EntityManager.HasComponent<PropertyRenter>(renter) ||
-                    EntityManager.GetComponentData<PropertyRenter>(renter).m_Property != property)
+                    EntityManager.HasComponent<Deleted>(renter) || HomeOf(renter) != property)
                     continue;
                 capacity--;
             }
@@ -111,10 +117,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             if (EntityManager.HasComponent<global::Game.Objects.UnderConstruction>(destination) &&
                 cached.ConstructionSpeed == 0) return false;
 
-            Entity prefab = EntityManager.GetComponentData<PrefabRef>(destination).m_Prefab;
-            if (!EntityManager.HasComponent<BuildingPropertyData>(prefab)) return false;
-            int capacity = EntityManager.GetComponentData<BuildingPropertyData>(prefab)
-                .CountProperties(global::Game.Zones.AreaType.Residential);
+            int capacity = HouseholdCapacity(destination);
 
             int desiredCount = 0;
             for (int i = 0; i < cached.Households.Length; i++)
@@ -131,9 +134,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 Entity renter = renters[i].m_Renter;
                 if (renter == Entity.Null || !EntityManager.Exists(renter) ||
                     !EntityManager.HasComponent<Household>(renter) ||
-                    EntityManager.HasComponent<Deleted>(renter) ||
-                    !EntityManager.HasComponent<PropertyRenter>(renter) ||
-                    EntityManager.GetComponentData<PropertyRenter>(renter).m_Property != destination)
+                    EntityManager.HasComponent<Deleted>(renter) || HomeOf(renter) != destination)
                     continue;
                 if (EntityManager.HasComponent<TouristHousehold>(renter) ||
                     EntityManager.HasComponent<CommuterHousehold>(renter))
@@ -200,8 +201,9 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
             Household data = EntityManager.GetComponentData<Household>(household);
             var flags = (HouseholdFlags)(wanted.Flags & HouseholdFlagMask);
-            // Arrival owns MovedIn on every peer; never import it early.
-            if ((data.m_Flags & HouseholdFlags.MovedIn) != 0)
+            // Arrival at a rented home owns MovedIn on every peer; never import it early. Only families that had
+            // moved in before ever reach a shelter.
+            if ((data.m_Flags & HouseholdFlags.MovedIn) != 0 || IsShelter(property))
                 flags |= HouseholdFlags.MovedIn;
             if (data.m_Flags != flags)
             {

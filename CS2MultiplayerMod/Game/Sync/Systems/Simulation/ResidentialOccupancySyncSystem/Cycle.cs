@@ -258,12 +258,33 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             _captureBaselineNeedsEmptyPage = false;
         }
 
+        /// <summary>
+        /// A park, where homeless families stay without a contract: HomelessHousehold names the building
+        /// instead of PropertyRenter. A park shop has units to rent and shelters nobody.
+        /// </summary>
+        private bool IsShelter(Entity property) =>
+            EntityManager.HasComponent<global::Game.Buildings.Park>(property) &&
+            !EntityManager.HasComponent<global::Game.Prefabs.BuildingPropertyData>(
+                EntityManager.GetComponentData<global::Game.Prefabs.PrefabRef>(property).m_Prefab);
+
+        /// <summary>The building a family rents in or shelters in; null when it has neither.</summary>
+        private Entity HomeOf(Entity household) =>
+            EntityManager.HasComponent<PropertyRenter>(household)
+                ? EntityManager.GetComponentData<PropertyRenter>(household).m_Property
+                : EntityManager.HasComponent<global::Game.Citizens.HomelessHousehold>(household)
+                    ? EntityManager.GetComponentData<global::Game.Citizens.HomelessHousehold>(household).m_TempHome
+                    : Entity.Null;
+
+        private int RentOf(Entity household) =>
+            EntityManager.HasComponent<PropertyRenter>(household)
+                ? EntityManager.GetComponentData<PropertyRenter>(household).m_Rent : 0;
+
         private bool IsLiveProperty(Entity property) =>
             property != Entity.Null && EntityManager.Exists(property) &&
             EntityManager.HasComponent<Building>(property) &&
-            EntityManager.HasComponent<ResidentialProperty>(property) &&
             EntityManager.HasBuffer<Renter>(property) &&
             EntityManager.HasComponent<PrefabRef>(property) &&
+            (EntityManager.HasComponent<ResidentialProperty>(property) || IsShelter(property)) &&
             EntityManager.HasComponent<global::Game.Objects.Transform>(property) &&
             EntityManager.HasComponent<UpdateFrame>(property) &&
             !EntityManager.HasComponent<Temp>(property) &&

@@ -198,7 +198,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             if (!IsLiveProperty(property)) return false;
             Entity prefab = EntityManager.GetComponentData<PrefabRef>(property).m_Prefab;
             if (prefab == Entity.Null || !EntityManager.Exists(prefab) ||
-                !EntityManager.HasComponent<BuildingPropertyData>(prefab)) return false;
+                !EntityManager.HasComponent<BuildingData>(prefab)) return false;
             string prefabName = _prefabIndex.NameOf(prefab);
             if (string.IsNullOrEmpty(prefabName)) return false;
             global::Game.Objects.Transform transform =

@@ -485,22 +485,18 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             {
                 Entity household = EntityManager.GetComponentData<HouseholdMember>(citizen)
                     .m_Household;
-                if (household != Entity.Null && EntityManager.Exists(household) &&
-                    EntityManager.HasComponent<PropertyRenter>(household))
+                Entity property = household != Entity.Null && EntityManager.Exists(household)
+                    ? HomeOf(household) : Entity.Null;
+                if (property != Entity.Null)
                 {
-                    Entity property = EntityManager.GetComponentData<PropertyRenter>(household)
-                        .m_Property;
-                    if (property != Entity.Null && EntityManager.Exists(property))
-                        MarkDirty(property);
+                    if (EntityManager.Exists(property)) MarkDirty(property);
                     return;
                 }
             }
 
-            if (lastHouseholdId != 0 && TryResolveHousehold(lastHouseholdId, out Entity mappedHousehold) &&
-                EntityManager.HasComponent<PropertyRenter>(mappedHousehold))
+            if (lastHouseholdId != 0 && TryResolveHousehold(lastHouseholdId, out Entity mappedHousehold))
             {
-                Entity property = EntityManager.GetComponentData<PropertyRenter>(mappedHousehold)
-                    .m_Property;
+                Entity property = HomeOf(mappedHousehold);
                 if (property != Entity.Null && EntityManager.Exists(property)) MarkDirty(property);
             }
         }

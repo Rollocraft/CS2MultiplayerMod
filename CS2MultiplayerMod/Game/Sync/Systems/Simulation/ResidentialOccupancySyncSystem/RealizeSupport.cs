@@ -16,6 +16,12 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         {
             if (!CanEnqueueRentAction() || property == Entity.Null || household == Entity.Null ||
                 !EntityManager.Exists(property) || !EntityManager.Exists(household)) return false;
+            // A shelter takes no contract, and the native action would leave the old one standing.
+            if (IsShelter(property) && EntityManager.HasComponent<PropertyRenter>(household))
+            {
+                RemoveRenterReference(HomeOf(household), household);
+                EntityManager.RemoveComponent<PropertyRenter>(household);
+            }
             NativeQueue<RentAction> queue = _propertyProcessing.GetRentActionQueue(out JobHandle dependencies);
             dependencies.Complete();
             queue.Enqueue(new RentAction { m_Property = property, m_Renter = household });

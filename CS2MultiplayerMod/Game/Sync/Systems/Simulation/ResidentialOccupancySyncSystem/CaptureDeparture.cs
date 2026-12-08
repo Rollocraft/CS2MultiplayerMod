@@ -234,8 +234,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
         private bool HasCompleteHostRenterLink(Entity household)
         {
-            if (!EntityManager.HasComponent<PropertyRenter>(household)) return false;
-            Entity property = EntityManager.GetComponentData<PropertyRenter>(household).m_Property;
+            Entity property = HomeOf(household);
+            if (property == Entity.Null) return false;
             // Index a tower's renter list once, not per family.
             HashSet<Entity> members = _hostRenterMembership.GetMembers(property, out bool firstVisit);
             if (firstVisit && IsLiveProperty(property))

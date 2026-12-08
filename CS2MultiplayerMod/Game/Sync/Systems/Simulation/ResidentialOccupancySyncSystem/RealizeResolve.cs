@@ -79,7 +79,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
             _prefabIndex.TryResolve(wanted.PrefabName,
                 candidate => EntityManager.Exists(candidate) &&
-                    EntityManager.HasComponent<BuildingPropertyData>(candidate), out Entity prefab);
+                    EntityManager.HasComponent<BuildingData>(candidate), out Entity prefab);
             PropertyResolution result = PropertyEntityResolver.Resolve(EntityManager, search,
                 candidates, new float3(wanted.AnchorX, wanted.AnchorY, wanted.AnchorZ),
                 AnchorSearchRadius, AnchorMatchDistance, AmbiguousDistanceEpsilon, prefab,

@@ -497,9 +497,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 Entity renter = renters[i].m_Renter;
                 if (renter == Entity.Null || !EntityManager.Exists(renter)) continue;
                 if (!EntityManager.HasComponent<Household>(renter)) continue;
-                if (EntityManager.HasComponent<Deleted>(renter) ||
-                    !EntityManager.HasComponent<PropertyRenter>(renter) ||
-                    EntityManager.GetComponentData<PropertyRenter>(renter).m_Property != property)
+                if (EntityManager.HasComponent<Deleted>(renter) || HomeOf(renter) != property)
                 {
                     renters.RemoveAt(i);
                     changed = true;
