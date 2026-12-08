@@ -228,7 +228,9 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 {
                     Entity entity = definitions[i];
                     if (!EntityManager.Exists(entity) ||
-                        !EntityManager.HasComponent<CreationDefinition>(entity)) continue;
+                        !EntityManager.HasComponent<CreationDefinition>(entity) ||
+                        NativeObjectGraph.IsSimulationDefinition(
+                            EntityManager.GetComponentData<CreationDefinition>(entity))) continue;
 
                     // The brush display has no world-edit shape.
                     if (ObjectBrushCapture.IsVisualDefinition(EntityManager, entity)) continue;
