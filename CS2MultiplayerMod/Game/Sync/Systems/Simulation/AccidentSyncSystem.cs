@@ -39,17 +39,11 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         /// <summary>Roads are replicated exactly; this only absorbs float noise.</summary>
         private const float MatchDistance = 2f;
 
-        private struct Pending
-        {
-            public AccidentCommand Command;
-            public long Deadline;
-        }
-
         // Host: sent while still Created, so the ModificationEnd pass skips what ToolUpdate already sent.
         private readonly HashSet<Entity> _sent = new HashSet<Entity>();
 
         // Client.
-        private readonly List<Pending> _retry = new List<Pending>();
+        private TargetRetryInbox<AccidentCommand> _retry;
         private readonly HashSet<Entity> _ownEvents = new HashSet<Entity>();
         private long _droppedLocal;
         private long _slippedLocal;
@@ -76,6 +70,10 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 None = SyncQuery.ReadOnly<Deleted, Temp>(),
             });
 
+            _retry = new TargetRetryInbox<AccidentCommand>("AccidentSync", LogTopic.City, MaxRetries,
+                RetryWindowMs, AccidentCommand.Decode, Realize,
+                lost => SyncLog.Detail(LogTopic.City, "AccidentSync: none of the host's roads for '" +
+                    lost.EventPrefab + "' exists here; dropping the accident."));
             ListenFor(new[] { AccidentCommand.Id }, AccidentCommand.MaxEncodedBytes, hostAuthored: true);
         }
 
@@ -141,42 +139,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
             DropLocalAccidents();
 
-            long now = service.NowMs;
-            int budget = MaxRealizePerFrame;
-            var candidates = new NativeList<Entity>(16, Allocator.Temp);
-            try
-            {
-                for (int i = 0; i < _retry.Count && budget > 0;)
-                {
-                    budget--;
-                    Pending pending = _retry[i];
-                    bool done = Realize(pending.Command, candidates);
-                    if (!done && pending.Deadline >= now)
-                    {
-                        i++;
-                        continue;
-                    }
-                    if (!done)
-                        SyncLog.Detail(LogTopic.City, "AccidentSync: none of the host's roads for '" +
-                            pending.Command.EventPrefab + "' exists here; dropping the accident.");
-                    _retry.RemoveAt(i);
-                }
-
-                while (budget > 0 && _incoming.TryDequeue(out SimulationCommandMessage message))
-                {
-                    if (!CommandDecode.TryDecode(message, AccidentCommand.Decode, LogTopic.City, "AccidentSync",
-                            out AccidentCommand command)) continue;
-
-                    budget--;
-                    if (Realize(command, candidates)) continue;
-                    if (_retry.Count >= MaxRetries) _retry.RemoveAt(0);
-                    _retry.Add(new Pending { Command = command, Deadline = now + RetryWindowMs });
-                }
-            }
-            finally
-            {
-                candidates.Dispose();
-            }
+            _retry.Drain(_incoming, MaxRealizePerFrame, service.NowMs);
         }
 
         // ---- Host ---------------------------------------------------------------
@@ -338,7 +301,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         }
 
         /// <summary>False while none of the host's roads is found here yet.</summary>
-        private bool Realize(AccidentCommand command, NativeList<Entity> candidates)
+        private bool Realize(AccidentCommand command)
         {
             if (!_prefabIndex.TryResolve(command.EventPrefab, out Entity prefab) ||
                 !EntityManager.HasComponent<EventData>(prefab))
@@ -351,7 +314,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             _roads.Clear();
             for (int i = 0; i < command.Roads.Count; i++)
             {
-                Entity road = FindRoad(command.Roads[i], candidates);
+                Entity road = FindRoad(command.Roads[i]);
                 if (road != Entity.Null && !_roads.Contains(road)) _roads.Add(road);
             }
             if (_roads.Count == 0) return false;
@@ -379,7 +342,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         }
 
         /// <summary>The road segment of that prefab whose midpoint matches the host's.</summary>
-        private Entity FindRoad(AccidentCommand.Road road, NativeList<Entity> candidates)
+        private Entity FindRoad(AccidentCommand.Road road)
         {
             if (!_prefabIndex.TryResolve(road.Prefab, prefab => EntityManager.HasComponent<NetData>(prefab),
                     out Entity roadPrefab)) return Entity.Null;
@@ -389,7 +352,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 _netSearch.GetNetSearchTree(readOnly: true, out JobHandle dependencies);
             dependencies.Complete();
 
-            candidates.Clear();
+            using var candidates = new NativeList<Entity>(16, Allocator.Temp);
             var iterator = new Bounds3Collector
             {
                 Bounds = new Bounds3(anchor - SearchExtent, anchor + SearchExtent),

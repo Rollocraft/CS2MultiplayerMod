@@ -1,6 +1,9 @@
+using System;
 using Colossal.Collections;
 using Colossal.Mathematics;
 using Game.Common;
+using Game.Prefabs;
+using Game.Tools;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Jobs;
@@ -28,6 +31,36 @@ namespace CS2MultiplayerMod.Game.Sync.Infrastructure
         /// </summary>
         public void CollectNear(float3 position, float radius, NativeList<Entity> results) =>
             BeginBatch().CollectNear(position, radius, results);
+
+        /// <summary>The closest standing object within <paramref name="radius"/> whose prefab is accepted.</summary>
+        public Entity FindNearest(EntityManager em, float3 position, float radius, Predicate<Entity> acceptsPrefab)
+        {
+            var candidates = new NativeList<Entity>(16, Allocator.Temp);
+            try
+            {
+                CollectNear(position, radius, candidates);
+                Entity best = Entity.Null;
+                float bestDistance = radius * radius;
+                for (int i = 0; i < candidates.Length; i++)
+                {
+                    Entity candidate = candidates[i];
+                    if (!em.Exists(candidate) || !em.HasComponent<PrefabRef>(candidate) ||
+                        !em.HasComponent<global::Game.Objects.Transform>(candidate) ||
+                        em.HasComponent<Deleted>(candidate) || em.HasComponent<Temp>(candidate) ||
+                        !acceptsPrefab(em.GetComponentData<PrefabRef>(candidate).m_Prefab)) continue;
+                    float distance = math.distancesq(
+                        em.GetComponentData<global::Game.Objects.Transform>(candidate).m_Position, position);
+                    if (distance > bestDistance) continue;
+                    best = candidate;
+                    bestDistance = distance;
+                }
+                return best;
+            }
+            finally
+            {
+                candidates.Dispose();
+            }
+        }
 
         /// <summary>
         /// Holds the tree across many queries. Valid for the caller's update: component writes are fine,

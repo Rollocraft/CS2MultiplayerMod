@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Game;
 using Game.Common;
 using Game.Events;
+using Game.Notifications;
 using Game.Prefabs;
 using Game.Tools;
 using Unity.Collections;
@@ -72,12 +73,6 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             public int Pass;
         }
 
-        private struct Pending
-        {
-            public FireCommand Command;
-            public long Deadline;
-        }
-
         // Host: what the last scan saw burning.
         private readonly Dictionary<Entity, Burning> _burning = new Dictionary<Entity, Burning>();
         private readonly List<Entity> _ended = new List<Entity>();
@@ -85,13 +80,14 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         private int _edges; // left this frame; Send counts every non-Update op
 
         // Client.
-        private readonly List<Pending> _retry = new List<Pending>();
+        private TargetRetryInbox<FireCommand> _retry;
         private readonly Dictionary<long, Entity> _localEvents = new Dictionary<long, Entity>();
         private readonly HashSet<Entity> _ownIgnites = new HashSet<Entity>();
         private readonly HashSet<Entity> _ownEvents = new HashSet<Entity>();
         private readonly HashSet<Entity> _ownDestroys = new HashSet<Entity>();
+        private readonly HashSet<Entity> _destroyedNow = new HashSet<Entity>();
         private long _droppedLocal;
-        private long _droppedBurnDowns;
+        private long _droppedDestruction;
 
         private PrefabIndex _prefabIndex;
         private ObjectSearch _objectSearch;
@@ -102,6 +98,10 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         private EntityQuery _createdFires;
         private EntityQuery _ignites;
         private EntityQuery _destroys;
+        private EntityQuery _buildingSettings;
+        private EntityQuery _disasterSettings;
+        private EntityQuery _fireSettings;
+        private IconCommandSystem _icons;
 
         protected override void OnCreate()
         {
@@ -136,6 +136,15 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 ComponentType.ReadOnly<global::Game.Common.Event>());
             _destroys = GetEntityQuery(ComponentType.ReadOnly<global::Game.Objects.Destroy>(),
                 ComponentType.ReadOnly<global::Game.Common.Event>());
+
+            _buildingSettings = GetEntityQuery(ComponentType.ReadOnly<BuildingConfigurationData>());
+            _disasterSettings = GetEntityQuery(ComponentType.ReadOnly<DisasterConfigurationData>());
+            _fireSettings = GetEntityQuery(ComponentType.ReadOnly<FireConfigurationData>());
+            _icons = World.GetOrCreateSystemManaged<IconCommandSystem>();
+            _retry = new TargetRetryInbox<FireCommand>("FireSync", LogTopic.City, MaxRetries, RetryWindowMs,
+                FireCommand.Decode, Realize,
+                lost => SyncLog.Detail(LogTopic.City, "FireSync: no '" + lost.TargetPrefab + "' at (" + lost.X +
+                    ", " + lost.Z + ") here; dropping its " + lost.Op + "."));
 
             // A burning fire is re-stated every KeepAliveMs; a lost report costs one target, never a world reload.
             ListenFor(new[] { FireCommand.Id }, FireCommand.MaxEncodedBytes, hostAuthored: true, restated: true);
@@ -325,7 +334,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         /// <summary>
         /// Called by <see cref="FireIgniteGateSystem"/> just before IgniteSystem. On a client every building or
         /// tree ignition this machine drew itself is emptied, a fire event it rolled is deleted, and so is a
-        /// burn-down its own fire decided.
+        /// destruction it decided on its own.
         /// </summary>
         public void GateLocalIgnitions()
         {
@@ -334,11 +343,12 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             {
                 DropLocalFireEvents();
                 DropLocalIgnites();
-                DropLocalBurnDowns();
+                DropLocalDestruction();
             }
             _ownIgnites.Clear();
             _ownEvents.Clear();
             _ownDestroys.Clear();
+            _destroyedNow.Clear();
         }
 
         private void DropLocalFireEvents()
@@ -388,11 +398,12 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
         /// <summary>
         /// A client's fire burns at its own pace and under its own engines, so whether it destroys its target
-        /// is the host's call (<see cref="FireOp.BurnDown"/>). Runs at ToolUpdate, ahead of every modification
-        /// phase, for the burn-downs the previous frame's simulation queued, and again before IgniteSystem for
-        /// any queued since. The event is removed whole; nothing else refers to it yet.
+        /// is the host's call (<see cref="FireOp.BurnDown"/>), and so is every other loss of a building
+        /// (<see cref="BuildingDamageCommand"/>). Runs at ToolUpdate, ahead of every modification phase, for
+        /// what the previous frame's simulation queued, and again before IgniteSystem for any queued since. The
+        /// event is removed whole; nothing else refers to it yet.
         /// </summary>
-        private void DropLocalBurnDowns()
+        private void DropLocalDestruction()
         {
             if (_destroys.IsEmptyIgnoreFilter) return;
             NativeArray<Entity> destroys = _destroys.ToEntityArray(Allocator.Temp);
@@ -402,13 +413,19 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 {
                     Entity entity = destroys[i];
                     if (_ownDestroys.Contains(entity) || !EntityManager.Exists(entity)) continue;
-                    if (!IsFireBurnDown(EntityManager.GetComponentData<global::Game.Objects.Destroy>(entity)))
-                        continue;
+                    global::Game.Objects.Destroy destroy =
+                        EntityManager.GetComponentData<global::Game.Objects.Destroy>(entity);
+                    if (!IsHostDecided(destroy)) continue;
 
                     EntityManager.DestroyEntity(entity);
-                    if (++_droppedBurnDowns == 1 || _droppedBurnDowns % 100 == 0)
-                        SyncLog.Detail(LogTopic.City, "FireSync: kept a building or tree this machine's own fire " +
-                            "would have destroyed (" + _droppedBurnDowns + " so far); the host decides burn-downs.");
+                    // The burn has already announced it.
+                    if (EntityManager.HasComponent<global::Game.Buildings.Building>(destroy.m_Object) &&
+                        !_fireSettings.IsEmptyIgnoreFilter)
+                        _icons.CreateCommandBuffer().Remove(destroy.m_Object,
+                            _fireSettings.GetSingleton<FireConfigurationData>().m_BurnedDownNotificationPrefab);
+                    if (++_droppedDestruction == 1 || _droppedDestruction % 100 == 0)
+                        SyncLog.Detail(LogTopic.City, "FireSync: kept a building or tree this machine alone would " +
+                            "have destroyed (" + _droppedDestruction + " so far); the host decides losses.");
                 }
             }
             finally
@@ -417,13 +434,14 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             }
         }
 
-        /// <summary>A destruction by fire of a building or tree; vehicles keep their local fires.</summary>
-        private bool IsFireBurnDown(global::Game.Objects.Destroy destroy)
+        /// <summary>A building lost to anything, or a tree to fire; vehicles stay local.</summary>
+        private bool IsHostDecided(global::Game.Objects.Destroy destroy)
         {
             Entity target = destroy.m_Object;
             if (target == Entity.Null || !EntityManager.Exists(target) ||
                 EntityManager.HasComponent<global::Game.Vehicles.Vehicle>(target)) return false;
-            if (EntityManager.HasComponent<OnFire>(target)) return true;
+            if (EntityManager.HasComponent<OnFire>(target) ||
+                BuildingDamageSyncSystem.HostDecides(EntityManager, target)) return true;
             Entity cause = destroy.m_Event;
             return cause != Entity.Null && EntityManager.Exists(cause) &&
                    EntityManager.HasComponent<global::Game.Events.Fire>(cause);
@@ -441,52 +459,17 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             }
 
             // Before this frame's own burn-downs exist, so none of them can be mistaken for local.
-            DropLocalBurnDowns();
+            DropLocalDestruction();
 
-            long now = service.NowMs;
-            int budget = MaxRealizePerFrame;
-            var candidates = new NativeList<Entity>(16, Allocator.Temp);
-            try
-            {
-                for (int i = 0; i < _retry.Count && budget > 0;)
-                {
-                    budget--;
-                    Pending pending = _retry[i];
-                    bool done = Realize(pending.Command, candidates);
-                    if (!done && pending.Deadline >= now)
-                    {
-                        i++;
-                        continue;
-                    }
-                    if (!done)
-                        SyncLog.Detail(LogTopic.City, "FireSync: no '" + pending.Command.TargetPrefab +
-                            "' at (" + pending.Command.X + ", " + pending.Command.Z + ") here; dropping its " +
-                            pending.Command.Op + ".");
-                    _retry.RemoveAt(i);
-                }
-
-                while (budget > 0 && _incoming.TryDequeue(out SimulationCommandMessage message))
-                {
-                    if (!CommandDecode.TryDecode(message, FireCommand.Decode, LogTopic.City, "FireSync",
-                            out FireCommand command)) continue;
-
-                    budget--;
-                    if (Realize(command, candidates)) continue;
-                    if (_retry.Count >= MaxRetries) _retry.RemoveAt(0);
-                    _retry.Add(new Pending { Command = command, Deadline = now + RetryWindowMs });
-                }
-            }
-            finally
-            {
-                candidates.Dispose();
-            }
+            _retry.Drain(_incoming, MaxRealizePerFrame, service.NowMs);
         }
 
         /// <summary>False only while the target is missing; a missed update is superseded within seconds.</summary>
-        private bool Realize(FireCommand command, NativeList<Entity> candidates)
+        private bool Realize(FireCommand command)
         {
             if (!_prefabIndex.TryResolve(command.TargetPrefab, out Entity targetPrefab)) return true;
-            Entity target = FindTarget(targetPrefab, new float3(command.X, command.Y, command.Z), candidates);
+            Entity target = _objectSearch.FindNearest(EntityManager,
+                new float3(command.X, command.Y, command.Z), MatchRadius, prefab => prefab == targetPrefab);
             if (target == Entity.Null) return command.Op == FireOp.Update;
 
             ApplyDamage(target, command);
@@ -566,8 +549,6 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         /// </summary>
         private void BurnDown(Entity target, FireCommand command)
         {
-            if (EntityManager.HasComponent<Destroyed>(target)) return;
-
             Entity fireEvent = EntityManager.HasComponent<OnFire>(target)
                 ? EntityManager.GetComponentData<OnFire>(target).m_Event
                 : Entity.Null;
@@ -575,14 +556,45 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 _prefabIndex.TryResolve(command.EventPrefab, out Entity eventPrefab))
                 fireEvent = LocalEvent(command.EventKey, eventPrefab);
 
+            if (DestroyAsHost(target, fireEvent, new float3(command.DamageX, command.DamageY, command.DamageZ)))
+                SyncLog.Detail(LogTopic.City, "FireSync: '" + command.TargetPrefab +
+                    "' burned down, as on the host.");
+        }
+
+        /// <summary>
+        /// Raises the game's own destruction event for what the host lost; false when it is already a ruin here.
+        /// The notification is the decider's job natively, so it is added here, by the damage that did it.
+        /// </summary>
+        internal bool DestroyAsHost(Entity target, Entity cause, float3 damage)
+        {
+            if (EntityManager.HasComponent<Destroyed>(target) || !_destroyedNow.Add(target)) return false;
+
             Entity destroy = EntityManager.CreateEntity(_destroyArchetype);
             EntityManager.SetComponentData(destroy, new global::Game.Objects.Destroy
             {
                 m_Object = target,
-                m_Event = fireEvent,
+                m_Event = cause,
             });
             _ownDestroys.Add(destroy);
-            SyncLog.Detail(LogTopic.City, "FireSync: '" + command.TargetPrefab + "' burned down, as on the host.");
+
+            if (!EntityManager.HasComponent<global::Game.Buildings.Building>(target) ||
+                _disasterSettings.IsEmptyIgnoreFilter || _fireSettings.IsEmptyIgnoreFilter ||
+                _buildingSettings.IsEmptyIgnoreFilter) return true;
+            DisasterConfigurationData disaster = _disasterSettings.GetSingleton<DisasterConfigurationData>();
+            Entity notification =
+                math.cmax(damage) <= 0f ? disaster.m_DestroyedNotificationPrefab
+                : damage.y >= math.max(damage.x, damage.z)
+                    ? _fireSettings.GetSingleton<FireConfigurationData>().m_BurnedDownNotificationPrefab
+                : damage.z > damage.x ? disaster.m_WaterDestroyedNotificationPrefab
+                : EntityManager.HasComponent<global::Game.Buildings.Abandoned>(target)
+                    ? _buildingSettings.GetSingleton<BuildingConfigurationData>().m_AbandonedCollapsedNotification
+                : disaster.m_WeatherDestroyedNotificationPrefab;
+            IconCommandBuffer icons = _icons.CreateCommandBuffer();
+            icons.Remove(target, IconPriority.Problem);
+            icons.Remove(target, IconPriority.FatalProblem);
+            icons.Add(target, notification, IconPriority.FatalProblem, IconClusterLayer.Default,
+                IconFlags.IgnoreTarget, cause);
+            return true;
         }
 
         /// <summary>
@@ -599,27 +611,6 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             EntityManager.SetComponentData(target, damaged);
         }
 
-        private Entity FindTarget(Entity prefab, float3 wanted, NativeList<Entity> candidates)
-        {
-            _objectSearch.CollectNear(wanted, MatchRadius, candidates);
-            Entity best = Entity.Null;
-            float bestDistance = MatchRadius * MatchRadius;
-            for (int i = 0; i < candidates.Length; i++)
-            {
-                Entity candidate = candidates[i];
-                if (!EntityManager.Exists(candidate) || !EntityManager.HasComponent<PrefabRef>(candidate) ||
-                    !EntityManager.HasComponent<global::Game.Objects.Transform>(candidate) ||
-                    EntityManager.HasComponent<Deleted>(candidate) || EntityManager.HasComponent<Temp>(candidate) ||
-                    EntityManager.GetComponentData<PrefabRef>(candidate).m_Prefab != prefab) continue;
-                float distance = math.distancesq(
-                    EntityManager.GetComponentData<global::Game.Objects.Transform>(candidate).m_Position, wanted);
-                if (distance > bestDistance) continue;
-                best = candidate;
-                bestDistance = distance;
-            }
-            return best;
-        }
-
         /// <summary>
         /// The event this client made for the host's, or else any live event of that prefab: a joiner loads
         /// the host's burning fires, and a storm's lightning belongs to the storm replicated here.
@@ -631,15 +622,19 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 EntityManager.GetComponentData<PrefabRef>(known).m_Prefab == prefab)
                 return known;
 
+            Entity live = FindLiveEvent(prefab);
+            if (live != Entity.Null) _localEvents[hostKey] = live;
+            return live;
+        }
+
+        /// <summary>Any running event of that prefab on this machine.</summary>
+        internal Entity FindLiveEvent(Entity prefab)
+        {
             NativeArray<Entity> events = _liveEvents.ToEntityArray(Allocator.Temp);
             try
             {
                 for (int i = 0; i < events.Length; i++)
-                {
-                    if (EntityManager.GetComponentData<PrefabRef>(events[i]).m_Prefab != prefab) continue;
-                    _localEvents[hostKey] = events[i];
-                    return events[i];
-                }
+                    if (EntityManager.GetComponentData<PrefabRef>(events[i]).m_Prefab == prefab) return events[i];
             }
             finally
             {
@@ -682,17 +677,26 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         }
     }
 
-    /// <summary>Runs <see cref="FireSyncSystem.GateLocalIgnitions"/> right before IgniteSystem.</summary>
+    /// <summary>
+    /// Drops what a client's own game decided, right before IgniteSystem; the weather and flood systems that
+    /// expose buildings follow it.
+    /// </summary>
     public partial class FireIgniteGateSystem : GameSystemBase
     {
         private FireSyncSystem _fireSync;
+        private BuildingDamageSyncSystem _damageSync;
 
         protected override void OnCreate()
         {
             base.OnCreate();
             _fireSync = World.GetOrCreateSystemManaged<FireSyncSystem>();
+            _damageSync = World.GetOrCreateSystemManaged<BuildingDamageSyncSystem>();
         }
 
-        protected override void OnUpdate() => _fireSync.GateLocalIgnitions();
+        protected override void OnUpdate()
+        {
+            _fireSync.GateLocalIgnitions();
+            _damageSync.GateLocalExposure();
+        }
     }
 }

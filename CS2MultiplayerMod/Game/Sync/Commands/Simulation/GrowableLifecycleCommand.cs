@@ -26,7 +26,6 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
 
         public const byte StateAbandoned = 1 << 0;
         public const byte StateCondemned = 1 << 1;
-        public const byte StateDestroyed = 1 << 2;
 
         /// <summary>Set on a spawn whose building starts behind construction scaffolding.</summary>
         public const byte FlagUnderConstruction = 1 << 0;
@@ -128,7 +127,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                 ConstructionSpeed = reader.ReadByte();
                 Condition = reader.ReadInt();
                 StateFlags = reader.ReadByte();
-                if ((StateFlags & ~(StateAbandoned | StateCondemned | StateDestroyed)) != 0)
+                if ((StateFlags & ~(StateAbandoned | StateCondemned)) != 0)
                     throw new ProtocolException("Unknown growable state flags: " + StateFlags + ".");
             }
         }

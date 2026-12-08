@@ -314,7 +314,6 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             byte flags = 0;
             if (EntityManager.HasComponent<Abandoned>(entity)) flags |= GrowableLifecycleCommand.StateAbandoned;
             if (EntityManager.HasComponent<Condemned>(entity)) flags |= GrowableLifecycleCommand.StateCondemned;
-            if (EntityManager.HasComponent<Destroyed>(entity)) flags |= GrowableLifecycleCommand.StateDestroyed;
             return flags;
         }
 

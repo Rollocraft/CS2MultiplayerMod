@@ -27,8 +27,6 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 (command.StateFlags & GrowableLifecycleCommand.StateAbandoned) != 0);
             needsUpdate |= SetMarker<Condemned>(building,
                 (command.StateFlags & GrowableLifecycleCommand.StateCondemned) != 0);
-            needsUpdate |= SetMarker<Destroyed>(building,
-                (command.StateFlags & GrowableLifecycleCommand.StateDestroyed) != 0);
 
             bool hostConstructing =
                 (command.Flags & GrowableLifecycleCommand.FlagUnderConstruction) != 0;
