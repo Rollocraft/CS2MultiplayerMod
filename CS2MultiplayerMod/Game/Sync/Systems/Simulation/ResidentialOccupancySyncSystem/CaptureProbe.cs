@@ -32,7 +32,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             // Liveness is guaranteed by the _properties query shape.
             Entity prefab = EntityManager.GetComponentData<PrefabRef>(property).m_Prefab;
             if (prefab == Entity.Null || !EntityManager.Exists(prefab) ||
-                !EntityManager.HasComponent<BuildingPropertyData>(prefab)) return false;
+                !EntityManager.HasComponent<BuildingData>(prefab)) return false;
             if (string.IsNullOrEmpty(_prefabIndex.NameOf(prefab))) return false;
 
             byte constructionSpeed = 0;
@@ -63,16 +63,13 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                         EntityManager.HasComponent<Temp>(renter) ||
                         EntityManager.HasComponent<TouristHousehold>(renter) ||
                         EntityManager.HasComponent<CommuterHousehold>(renter)) continue;
-                    if (!EntityManager.HasComponent<PropertyRenter>(renter)) continue;
-                    PropertyRenter rented =
-                        EntityManager.GetComponentData<PropertyRenter>(renter);
-                    if (rented.m_Property != property) continue;
+                    if (HomeOf(renter) != property) continue;
                     if (!EntityManager.HasComponent<PrefabRef>(renter) ||
                         !EntityManager.HasBuffer<HouseholdCitizen>(renter) ||
                         !EntityManager.HasBuffer<Resources>(renter)) return false;
                     if (householdCount >= ResidentialOccupancySnapshot.MaxHouseholdsPerProperty)
                         return false;
-                    if (!TryFoldHousehold(renter, rented, foldEconomy, ref folded)) return false;
+                    if (!TryFoldHousehold(renter, foldEconomy, ref folded)) return false;
                     householdCount++;
                 }
 
@@ -86,20 +83,17 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         private bool TryHashHousehold(Entity household, out int hash)
         {
             hash = 0;
-            if (!EntityManager.HasComponent<PropertyRenter>(household) ||
-                !EntityManager.HasComponent<PrefabRef>(household) ||
+            if (!EntityManager.HasComponent<PrefabRef>(household) ||
                 !EntityManager.HasBuffer<HouseholdCitizen>(household)) return false;
             _probeHouseholdIds.Clear();
             _probeCitizenIds.Clear();
             int folded = unchecked((int)2166136261);
-            if (!TryFoldHousehold(household, EntityManager.GetComponentData<PropertyRenter>(household),
-                    false, ref folded)) return false;
+            if (!TryFoldHousehold(household, false, ref folded)) return false;
             hash = folded;
             return true;
         }
 
-        private bool TryFoldHousehold(Entity household, PropertyRenter rented, bool foldEconomy,
-            ref int folded)
+        private bool TryFoldHousehold(Entity household, bool foldEconomy, ref int folded)
         {
             ulong householdId = PackHostEntityId(household);
             if (householdId == 0 || !_probeHouseholdIds.Add(householdId)) return false;
@@ -114,12 +108,12 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             {
                 folded = HashId(folded, householdId);
                 folded = (folded ^ prefabName.GetHashCode()) * 16777619;
-                // Only bits a receiver installs; MovedIn is local on every peer.
+                // Only bits a receiver installs.
                 folded = (folded ^ ((byte)data.m_Flags & HouseholdFlagMask)) * 16777619;
                 folded = (folded ^ (departing ? 1 : 0)) * 16777619;
                 if (foldEconomy)
                 {
-                    folded = (folded ^ Clamp(rented.m_Rent, 0,
+                    folded = (folded ^ Clamp(RentOf(household), 0,
                         ResidentialOccupancySnapshot.MaxRent)) * 16777619;
                     folded = (folded ^ Clamp(HouseholdIncome.Get(ref data),
                         -ResidentialOccupancySnapshot.MaxMoney,

@@ -9,7 +9,6 @@ using Game;
 using Game.SceneFlow;
 using Game.UI;
 using Game.UI.Menu;
-using System.IO;
 
 namespace CS2MultiplayerMod.Game
 {
@@ -37,20 +36,6 @@ namespace CS2MultiplayerMod.Game
         private bool _hostAfterWorldLoad;
         private bool _hostWorldLoadStarted;
         private ValueBinding<bool> _multiplayerMenuActiveBinding;
-
-        private static bool IsUiBundleInstalled()
-        {
-            try
-            {
-                string assemblyDirectory = Path.GetDirectoryName(typeof(MultiplayerUISystem).Assembly.Location);
-                return !string.IsNullOrEmpty(assemblyDirectory) &&
-                       File.Exists(Path.Combine(assemblyDirectory, "CS2MultiplayerMod.mjs"));
-            }
-            catch
-            {
-                return false;
-            }
-        }
 
         protected override void OnCreate()
         {
@@ -573,21 +558,15 @@ namespace CS2MultiplayerMod.Game
             if (UnityEngine.Time.realtimeSinceStartup - _createdAt < UiReadyGraceSeconds) return;
 
             _uiModuleWarned = true;
-            if (!IsUiBundleInstalled())
-            {
-                SyncLog.Warn(LogTopic.Ui,
-                    "The multiplayer UI module never reported in because CS2MultiplayerMod.mjs is missing " +
-                    "beside the mod DLL. The installed mod package is incomplete; reinstall or update it. " +
-                    "Joining still works via Options > CS2 Multiplayer Mod > Join Game.");
-            }
-            else
-            {
-                SyncLog.Warn(LogTopic.Ui,
-                    "The multiplayer UI module never reported in even though CS2MultiplayerMod.mjs is installed. " +
-                    "Another UI module may have crashed the game's module-load chain before it reached this mod. " +
-                    "Check the game's UI log for the first JavaScript error. Joining still works via " +
-                    "Options > CS2 Multiplayer Mod > Join Game.");
-            }
+            string reason = !MenuUiRecovery.TryFindModules(out _, out _, out string otherModules)
+                ? "because the game did not register CS2MultiplayerMod.mjs. The installed mod package is " +
+                  "incomplete; reinstall or update it. "
+                : otherModules.Length > 0
+                    ? "although it is installed. Another mod's UI module probably failed first and stopped the " +
+                      "rest; remove it and restart the game (" + otherModules + "). "
+                    : "although it is installed. Check the game's UI log for the first JavaScript error. ";
+            SyncLog.Warn(LogTopic.Ui, "The multiplayer UI module never reported in " + reason +
+                "Joining still works via Options > CS2 Multiplayer Mod > Join Game.");
         }
     }
 }

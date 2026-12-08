@@ -99,7 +99,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             {
                 Entity household = renters[i].m_Renter;
                 // Channel 21's scope: tourist and commuter contracts stay native.
-                if (!IsCapturableHousehold(household, property)) continue;
+                if (!IsCapturableHousehold(household, property) ||
+                    !EntityManager.HasComponent<PropertyRenter>(household)) continue;
 
                 PropertyRenter rented = EntityManager.GetComponentData<PropertyRenter>(household);
                 if (rented.m_Property != property) continue;

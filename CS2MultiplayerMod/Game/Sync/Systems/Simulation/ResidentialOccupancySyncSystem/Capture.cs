@@ -143,9 +143,13 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             NativeArray<Entity> properties = _properties.ToEntityArray(Allocator.Temp);
             try
             {
-                if (properties.Length == 0) return false;
-                _hostSweepEntities = new Entity[properties.Length];
-                for (int i = 0; i < properties.Length; i++) _hostSweepEntities[i] = properties[i];
+                var sweep = new List<Entity>(properties.Length);
+                for (int i = 0; i < properties.Length; i++)
+                    // A park that is no shelter would count as a skipped property and keep every sweep incomplete.
+                    if (!EntityManager.HasComponent<global::Game.Buildings.Park>(properties[i]) ||
+                        IsLiveProperty(properties[i])) sweep.Add(properties[i]);
+                if (sweep.Count == 0) return false;
+                _hostSweepEntities = sweep.ToArray();
                 return true;
             }
             finally { properties.Dispose(); }

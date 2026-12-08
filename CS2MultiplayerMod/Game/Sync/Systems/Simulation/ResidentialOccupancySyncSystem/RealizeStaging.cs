@@ -53,8 +53,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         }
 
         /// <summary>
-        /// If a staged swap's rent action never commits, repair whichever live property PropertyRenter
-        /// names now.
+        /// If a staged swap's rent action never commits, repair whichever live property is its home now.
         /// </summary>
         private void RepairStagedTransferLink(StagedTransfer staged)
         {
@@ -63,20 +62,16 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 !EntityManager.HasComponent<Household>(staged.Household) ||
                 EntityManager.HasComponent<Deleted>(staged.Household)) return;
 
-            if (EntityManager.HasComponent<PropertyRenter>(staged.Household))
+            Entity current = HomeOf(staged.Household);
+            if (IsLiveProperty(current))
             {
-                Entity current = EntityManager.GetComponentData<PropertyRenter>(staged.Household)
-                    .m_Property;
-                if (IsLiveProperty(current))
-                {
-                    IsHouseholdAtProperty(staged.Household, current);
-                    MarkDirty(current);
-                }
-                else
-                {
-                    // A dangling one-way link cannot be completed; the reconciler enqueues a clean one.
-                    EntityManager.RemoveComponent<PropertyRenter>(staged.Household);
-                }
+                IsHouseholdAtProperty(staged.Household, current);
+                MarkDirty(current);
+            }
+            else
+            {
+                // A dangling one-way link cannot be completed; the reconciler enqueues a clean one.
+                EntityManager.RemoveComponent<PropertyRenter>(staged.Household);
             }
 
             if (IsLiveProperty(staged.Source)) MarkDirty(staged.Source);
@@ -152,13 +147,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     TryResolveHousehold(desired.HouseholdId, out Entity household) &&
                     CitizenBelongsToHousehold(citizen, household))
                 {
-                    if (EntityManager.HasComponent<PropertyRenter>(household))
-                    {
-                        Entity property = EntityManager.GetComponentData<PropertyRenter>(household)
-                            .m_Property;
-                        if (property != Entity.Null && EntityManager.Exists(property))
-                            MarkDirty(property);
-                    }
+                    Entity property = HomeOf(household);
+                    if (property != Entity.Null && EntityManager.Exists(property)) MarkDirty(property);
                     continue;
                 }
 
@@ -195,8 +185,11 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 for (int i = _unreachableCursor; i < end; i++)
                 {
                     Entity household = households[i];
-                    if (IsSettling(household)) continue;
+                    // A sheltered family is reconciled with its shelter.
+                    if (IsSettling(household) || IsLiveProperty(HomeOf(household))) continue;
                     bool bound = TryGetBoundHouseholdId(household, out ulong householdId);
+                    // The host may keep a family on the street that it has not named since this world was loaded.
+                    if (!bound && EntityManager.HasComponent<HomelessHousehold>(household)) continue;
                     if (bound && IsHouseholdDesiredUnhoused(householdId))
                     {
                         _unreachableSince.Remove(household);

@@ -22,6 +22,9 @@ namespace CS2MultiplayerMod.Game.Sync.Infrastructure
         // PrefabBase.name allocates on every native read; cache it while the table is valid.
         private readonly Dictionary<Entity, string> _namesByPrefab =
             new Dictionary<Entity, string>();
+        private readonly Predicate<Entity> _isNet;
+        private readonly Predicate<Entity> _isLane;
+        private readonly Predicate<Entity> _isObject;
         private bool _built;
         private bool _warnedUnusable;
         private int _builtCount = -1;
@@ -30,6 +33,9 @@ namespace CS2MultiplayerMod.Game.Sync.Infrastructure
         {
             _prefabs = prefabs;
             _allPrefabs = allPrefabs;
+            _isNet = prefab => prefabs.EntityManager.HasComponent<NetData>(prefab);
+            _isLane = prefab => prefabs.EntityManager.HasComponent<NetLaneData>(prefab);
+            _isObject = prefab => prefabs.EntityManager.HasComponent<ObjectData>(prefab);
         }
 
         public bool TryResolve(string name, out Entity prefab)
@@ -53,6 +59,13 @@ namespace CS2MultiplayerMod.Game.Sync.Infrastructure
             Build();
             return TryResolveBuilt(name, compatible, out prefab);
         }
+
+        /// <summary>A road, track, pipe or fence. Since 1.7 a fence shares its name with a lane and a prop.</summary>
+        public bool TryResolveNet(string name, out Entity prefab) => TryResolve(name, _isNet, out prefab);
+
+        public bool TryResolveLane(string name, out Entity prefab) => TryResolve(name, _isLane, out prefab);
+
+        public bool TryResolveObject(string name, out Entity prefab) => TryResolve(name, _isObject, out prefab);
 
         /// <summary>
         /// Cached <see cref="SafeName(PrefabSystem, Entity)"/>; handles are versioned and misses are never

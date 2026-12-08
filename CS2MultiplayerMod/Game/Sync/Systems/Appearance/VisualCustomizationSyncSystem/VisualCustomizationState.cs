@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CS2MultiplayerMod.Game.Sync.Commands;
+using CS2MultiplayerMod.Game.Sync.Infrastructure;
 using Game.Buildings;
 using Game.Common;
 using Game.Objects;
@@ -131,8 +132,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         private bool CanBeHistorical(Entity entity, Entity prefab) =>
             EntityManager.HasComponent<Building>(entity) &&
             !EntityManager.HasComponent<Abandoned>(entity) &&
-            EntityManager.HasComponent<SpawnableBuildingData>(prefab) &&
-            !EntityManager.HasComponent<SignatureBuildingData>(prefab);
+            Game17Types.IsZoneGrown(EntityManager, prefab);
 
         private bool TryGetEffectiveColor(Entity entity, out VisualColorSet color)
         {

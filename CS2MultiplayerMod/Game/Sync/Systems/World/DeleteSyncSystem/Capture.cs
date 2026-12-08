@@ -111,8 +111,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         {
             if (prefab == Entity.Null || !EntityManager.Exists(prefab)) return true;
             if (EntityManager.HasComponent<MovingObjectData>(prefab)) return true;
-            return EntityManager.HasComponent<SpawnableBuildingData>(prefab) &&
-                   !EntityManager.HasComponent<SignatureBuildingData>(prefab);
+            return Game17Types.IsZoneGrown(EntityManager, prefab);
         }
 
         /// <summary>

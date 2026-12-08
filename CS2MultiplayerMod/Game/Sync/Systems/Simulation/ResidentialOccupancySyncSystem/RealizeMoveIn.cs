@@ -102,13 +102,13 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                         NotePlacedHousehold(cached, newest, pending.Household);
                 }
                 CancelUnauthorizedDeparture(pending.Household);
-                PropertyRenter rented =
-                    EntityManager.GetComponentData<PropertyRenter>(pending.Household);
-                if (rented.m_Rent != pending.Rent)
-                {
-                    rented.m_Rent = pending.Rent;
-                    EntityManager.SetComponentData(pending.Household, rented);
-                }
+                if (EntityManager.HasComponent<PropertyRenter>(pending.Household) &&
+                    RentOf(pending.Household) != pending.Rent)
+                    EntityManager.SetComponentData(pending.Household, new PropertyRenter
+                    {
+                        m_Property = pending.Property,
+                        m_Rent = pending.Rent,
+                    });
                 _pendingMoveIns.Remove(householdId);
                 _stagedTransfers.Remove(householdId);
                 _stagedTransferCooldownUntil.Remove(householdId);
@@ -216,12 +216,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         private bool CleanupCancelledCreatedHousehold(Entity household)
         {
             if (!IsLiveMappedHousehold(household)) return true;
-            Entity rentedProperty = Entity.Null;
-            if (EntityManager.HasComponent<PropertyRenter>(household))
-            {
-                rentedProperty = EntityManager.GetComponentData<PropertyRenter>(household)
-                    .m_Property;
-            }
+            Entity rentedProperty = HomeOf(household);
 
             if (EntityManager.HasBuffer<HouseholdCitizen>(household))
             {

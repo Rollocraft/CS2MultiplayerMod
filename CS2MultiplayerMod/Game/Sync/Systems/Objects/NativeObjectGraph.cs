@@ -10,6 +10,13 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
     /// </summary>
     internal static class NativeObjectGraph
     {
+        /// <summary>
+        /// The simulation's, not the tool's: a building that grows leaves its sub-net and sub-area definitions
+        /// standing until the active tool next clears. No player tool sets Permanent.
+        /// </summary>
+        internal static bool IsSimulationDefinition(CreationDefinition definition) =>
+            (definition.m_Flags & CreationFlags.Permanent) != 0;
+
         internal static bool HasNewTopLevelObjectRoot(EntityManager entityManager,
             NativeArray<Entity> definitions)
         {

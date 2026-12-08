@@ -21,6 +21,10 @@ namespace CS2MultiplayerMod.Game.Sync.Players
         private ToolRaycastSystem _hoverRaycast;
         private PrefabSystem _hoverPrefabs;
         private PlayerHoverRaycastSystem _hoverNets;
+        /// <summary>Definitions read per preview change; a 10 x 20 block grid is about 430.</summary>
+        private const int MaxHoverDefinitions = 512;
+        private const float JoinDistanceSq = 0.25f * 0.25f;
+
         private readonly PlayerHoverShape[] _netHover = new PlayerHoverShape[PlayerHoverShape.MaxShapes];
         private int _netHoverCount;
         private PrefabBase _netHoverPrefab;
@@ -55,8 +59,8 @@ namespace CS2MultiplayerMod.Game.Sync.Players
             Entity selected = _netHoverPrefab != null ? _hoverPrefabs.GetEntity(_netHoverPrefab) : Entity.Null;
             Entity underground = selected != Entity.Null && EntityManager.HasComponent<PlaceableNetData>(selected)
                 ? EntityManager.GetComponentData<PlaceableNetData>(selected).m_UndergroundPrefab : Entity.Null;
-            // Bounded; the display is deliberately partial for large grids and stamps.
-            for (int i = 0; i < math.min(definitions.Length, 128) && _netHoverCount < _netHover.Length; i++)
+            // Bounded; a still larger grid or stamp is shown in part.
+            for (int i = 0; i < math.min(definitions.Length, MaxHoverDefinitions); i++)
             {
                 Entity entity = definitions[i];
                 if (!EntityManager.HasComponent<NetCourse>(entity) ||
@@ -70,8 +74,50 @@ namespace CS2MultiplayerMod.Game.Sync.Players
                 NetCourse course = EntityManager.GetComponentData<NetCourse>(entity);
                 if (course.m_Length < 0.1f) continue;
                 var shape = CurveShape(course.m_Curve, NetWidth(definition.m_Prefab), definition.m_Prefab.Index, true);
-                if (ValidShape(shape)) _netHover[_netHoverCount++] = shape;
+                if (!ValidShape(shape) || TryJoinLine(shape)) continue;
+                if (_netHoverCount < _netHover.Length) _netHover[_netHoverCount++] = shape;
             }
+        }
+
+        /// <summary>
+        /// Lengthens the straight line this course continues. A grid is one course per block, with every
+        /// other street drawn backwards; joined, it is one shape per street.
+        /// </summary>
+        private bool TryJoinLine(PlayerHoverShape course)
+        {
+            if (!IsStraight(course)) return false;
+            for (int i = _netHoverCount - 1; i >= 0; i--)
+            {
+                PlayerHoverShape line = _netHover[i];
+                if (line.Key != course.Key || !IsStraight(line)) continue;
+                PlayerHoverShape first, second;
+                if (math.distancesq(Vector(line.D), Vector(course.A)) < JoinDistanceSq) { first = line; second = course; }
+                else if (math.distancesq(Vector(course.D), Vector(line.A)) < JoinDistanceSq) { first = course; second = line; }
+                else continue;
+
+                float3 start = Vector(first.A), joint = Vector(first.D), end = Vector(second.D);
+                if (!OnLine(joint, start, end)) continue;
+                line.A = first.A;
+                line.B = Point(math.lerp(start, end, 1f / 3f));
+                line.C = Point(math.lerp(start, end, 2f / 3f));
+                line.D = second.D;
+                if (!ValidShape(line)) continue;
+                _netHover[i] = line;
+                return true;
+            }
+            return false;
+        }
+
+        private static bool IsStraight(PlayerHoverShape curve) =>
+            OnLine(Vector(curve.B), Vector(curve.A), Vector(curve.D)) &&
+            OnLine(Vector(curve.C), Vector(curve.A), Vector(curve.D));
+
+        /// <summary>Between the two ends and on their line, heights included.</summary>
+        private static bool OnLine(float3 point, float3 start, float3 end)
+        {
+            float3 along = end - start;
+            float t = math.dot(point - start, along) / math.max(math.lengthsq(along), 0.0001f);
+            return t >= 0f && t <= 1f && math.distancesq(point, start + along * t) < JoinDistanceSq;
         }
 
         private PlayerHoverShape[] CaptureHover()
@@ -213,6 +259,7 @@ namespace CS2MultiplayerMod.Game.Sync.Players
                 Width = math.clamp(diameter, 1f, 5000f), Key = key, Placement = placement };
 
         private static HoverPoint Point(float3 point) => new HoverPoint(point.x, point.y, point.z);
+        private static float3 Vector(HoverPoint point) => new float3(point.X, point.Y, point.Z);
         private static bool ValidShape(PlayerHoverShape shape)
         {
             try { shape.Validate(); return true; }

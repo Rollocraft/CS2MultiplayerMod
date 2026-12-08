@@ -24,6 +24,9 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
     {
         private readonly ReplicationGuard _guard = new ReplicationGuard();
 
+        // Attached objects removed with their parent; the sender also deletes them by name.
+        private readonly ReplicationGuard _removedWithParent = new ReplicationGuard();
+
         // Edge deletes whose armed commit never materialised; replayed ahead of fresh arrivals.
         private readonly List<NetDeleteCommand> _replayEdgeDeletes = new List<NetDeleteCommand>();
 
@@ -146,6 +149,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             _replayEdgeDeletes.Clear();
             _objectRetry.Clear();
             _edgeRetry.Clear();
+            _removedWithParent.Clear();
             RecentRemovals.Clear();
         }
 
@@ -165,6 +169,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
                 long now = service.NowMs;
                 _guard.Prune(now);
+                _removedWithParent.Prune(now);
                 CaptureDeletedObjects(session, now);
                 CaptureDeletedEdges(session, now);
             }
@@ -272,6 +277,9 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
         private static string DeleteKey(string prefabName, float3 position) =>
             "del|" + ReplicationGuard.Key(prefabName, position);
+
+        // Without the prefab: a hub may have levelled differently here.
+        private static string ParentRemovalKey(float3 position) => ReplicationGuard.Key("", position);
 
         /// <summary>Keeps a directly realized remote tree/prop delete from being recaptured as local.</summary>
         internal void MarkRemoteObjectDelete(string prefabName, float3 position, long now)

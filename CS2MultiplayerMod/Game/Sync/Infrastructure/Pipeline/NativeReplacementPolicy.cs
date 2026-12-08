@@ -9,5 +9,9 @@ namespace CS2MultiplayerMod.Game.Sync.Infrastructure
             if (delete || (lane && cancel)) return false;
             return (edge && (replace || combine)) || (lane && replace);
         }
+
+        // The game never marks a new edge as a replacement, but other mods do; it is a plain create.
+        public static bool IsStrayReplace(bool edge, bool create, bool replace, bool hasOriginal) =>
+            edge && create && replace && !hasOriginal;
     }
 }

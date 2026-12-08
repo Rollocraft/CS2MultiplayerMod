@@ -81,8 +81,14 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             // No population channel (id 2 retired): the HUD count is each peer's own simulation output.
             Register(new XpStateChannel());
             Register(new MilestoneStateChannel());
+            // Park type Exp and levels (1.7.0) unlock attractions; the host's visitors decide them.
+            Register(new ParkLevelStateChannel());
             Register(new DevTreePointsStateChannel());
             Register(new TourismStateChannel());
+            // Apart from the figures above: those are compared byte for byte in a state repair.
+            Register(new VisitorCountChannel());
+            Register(new EmploymentStateChannel(
+                World.GetOrCreateSystemManaged<EmploymentCorrectionSystem>()));
             Register(new StatisticsStateChannel());
             // Displayed tax amounts come from taxable-income statistics, apart from the editable rates.
             Register(new TaxIncomeStateChannel());

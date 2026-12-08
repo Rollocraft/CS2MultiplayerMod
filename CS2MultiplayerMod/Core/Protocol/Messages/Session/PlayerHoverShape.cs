@@ -7,7 +7,8 @@ namespace CS2MultiplayerMod.Core.Protocol.Messages
     /// <summary>Small, display-only geometry. Contains no entity references or tool commands.</summary>
     public struct PlayerHoverShape
     {
-        public const int MaxShapes = 8;
+        /// <summary>One per street of a large grid; see the sender's line joining.</summary>
+        public const int MaxShapes = 48;
         public const int WireSize = 62;
         public PlayerHoverKind Kind;
         public bool Placement;

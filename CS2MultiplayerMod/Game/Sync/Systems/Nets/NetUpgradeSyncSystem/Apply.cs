@@ -38,7 +38,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 var d = new float3(c.Dx, c.Dy, c.Dz);
                 if (lastIndex[c.IsNode ? NodeKey(a) : EdgeKey(a, d)] != i) continue;
 
-                if (!_prefabIndex.TryResolve(c.PrefabName, out Entity prefab)) continue;
+                if (!_prefabIndex.TryResolveNet(c.PrefabName, out Entity prefab)) continue;
                 if (c.IsNode) nodeTargets.Add((prefab, a, c));
                 else edgeTargets.Add((prefab, a, d, c));
             }

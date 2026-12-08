@@ -16,14 +16,19 @@ using CS2MultiplayerMod.Game.Sync.Infrastructure;
 namespace CS2MultiplayerMod.Game.Sync.Systems
 {
     /// <summary>
-    /// Replicates only the start of a disaster: one command with what the game resolves at creation.
-    /// Rolls are wall-clock seeded, so clients stop rolling (WeatherHazardSystem is off) and take the
-    /// host's. The rain-driven river flood is left alone; it follows the replicated weather.
+    /// Replicates the start of a disaster, with what the game resolves at creation, and keeps a storm under
+    /// way on the host's path. Rolls are wall-clock seeded, so clients stop rolling (WeatherHazardSystem is
+    /// off) and take the host's. The rain-driven river flood is left alone; it follows the replicated weather.
+    /// What a disaster does to buildings is <see cref="BuildingDamageSyncSystem"/>'s.
     /// </summary>
     public partial class DisasterSyncSystem : CommandSyncSystem, IRealizeStage
     {
         /// <summary>Disasters arrive one at a time; a per-frame cap keeps a flood from stalling a frame.</summary>
         private const int MaxRealizePerFrame = 4;
+
+        /// <summary>Two corrections a second keep the random nudges in between too small to see.</summary>
+        private const long TrackIntervalMs = 500;
+        private long _lastTrackMs;
 
         private readonly List<Realized> _justRealized = new List<Realized>();
 
@@ -33,6 +38,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         private CityConfigurationSystem _cityConfiguration;
         private EntityQuery _createdPhenomena;
         private EntityQuery _createdSurges;
+        private EntityQuery _livePhenomena;
         private bool _rollsSuppressed;
 
         /// <summary>Realized this frame: never recaptured, and re-stamped after initialization.</summary>
@@ -68,6 +74,13 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 None = SyncQuery.ReadOnly<global::Game.Events.Flood, Deleted, Temp>(),
             });
 
+            _livePhenomena = GetEntityQuery(new EntityQueryDesc
+            {
+                All = SyncQuery.ReadOnly<global::Game.Events.Event, global::Game.Events.WeatherPhenomenon,
+                    global::Game.Events.Duration, PrefabRef>(),
+                None = SyncQuery.ReadOnly<Created, Deleted, Temp>(),
+            });
+
             ListenFor(new[] { DisasterEventCommand.Id }, DisasterEventCommand.MaxEncodedBytes);
         }
 
@@ -94,6 +107,12 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
                 CapturePhenomena(session);
                 CaptureSurges(session);
+                if (session.Role == SessionRole.Host && service.NowMs - _lastTrackMs >= TrackIntervalMs)
+                {
+                    _lastTrackMs = service.NowMs;
+                    if (!_livePhenomena.IsEmptyIgnoreFilter)
+                        SyncQuery.WithEntities(_livePhenomena, SendTracks);
+                }
 
                 // Initialization has run: put back what it re-randomized. Created is stripped at Cleanup.
                 ReassertRealized();
@@ -121,7 +140,11 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                         "DisasterSync", out DisasterEventCommand command))
                     continue;
 
-                if (Realize(command, message.OriginPlayerId)) realized++;
+                if (command.Kind == DisasterKind.PhenomenonTrack)
+                {
+                    if (message.OriginPlayerId == MultiplayerSession.HostPlayerId) Follow(command);
+                }
+                else if (Realize(command, message.OriginPlayerId)) realized++;
             }
         }
 
@@ -141,28 +164,13 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
                     if (!TryNamePrefab(entity, out Entity prefab, out string prefabName)) continue;
 
-                    var phenomenon =
-                        EntityManager.GetComponentData<global::Game.Events.WeatherPhenomenon>(entity);
-                    var command = new DisasterEventCommand
-                    {
-                        Kind = DisasterKind.WeatherPhenomenon,
-                        PrefabName = prefabName,
-                        PhenomenonX = phenomenon.m_PhenomenonPosition.x,
-                        PhenomenonY = phenomenon.m_PhenomenonPosition.y,
-                        PhenomenonZ = phenomenon.m_PhenomenonPosition.z,
-                        HotspotX = phenomenon.m_HotspotPosition.x,
-                        HotspotY = phenomenon.m_HotspotPosition.y,
-                        HotspotZ = phenomenon.m_HotspotPosition.z,
-                        PhenomenonRadius = math.max(0f, phenomenon.m_PhenomenonRadius),
-                        HotspotRadius = math.max(0f, phenomenon.m_HotspotRadius),
-                        LightningTimer = math.max(0f, phenomenon.m_LightningTimer),
-                    };
-                    FillTiming(command,
-                        EntityManager.GetComponentData<global::Game.Events.Duration>(entity));
+                    DisasterEventCommand command =
+                        Describe(entity, prefabName, DisasterKind.WeatherPhenomenon);
                     if (!Send(session, command, "phenomenon")) continue;
 
                     // Only real disasters reach the default log.
-                    string detail = "'" + prefabName + "' at " + phenomenon.m_PhenomenonPosition +
+                    string detail = "'" + prefabName + "' at (" + command.PhenomenonX + ", " +
+                                    command.PhenomenonZ + ")" +
                                     ", radius " + command.PhenomenonRadius + ", starting in " +
                                     command.StartDelayFrames + " frame(s), lasting " +
                                     command.DurationFrames;
@@ -180,6 +188,37 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             {
                 events.Dispose();
             }
+        }
+
+        private DisasterEventCommand Describe(Entity entity, string prefabName, DisasterKind kind)
+        {
+            var phenomenon = EntityManager.GetComponentData<global::Game.Events.WeatherPhenomenon>(entity);
+            var command = new DisasterEventCommand
+            {
+                Kind = kind,
+                PrefabName = prefabName,
+                PhenomenonX = phenomenon.m_PhenomenonPosition.x,
+                PhenomenonY = phenomenon.m_PhenomenonPosition.y,
+                PhenomenonZ = phenomenon.m_PhenomenonPosition.z,
+                HotspotX = phenomenon.m_HotspotPosition.x,
+                HotspotY = phenomenon.m_HotspotPosition.y,
+                HotspotZ = phenomenon.m_HotspotPosition.z,
+                PhenomenonRadius = math.max(0f, phenomenon.m_PhenomenonRadius),
+                HotspotRadius = math.max(0f, phenomenon.m_HotspotRadius),
+                LightningTimer = math.max(0f, phenomenon.m_LightningTimer),
+                VelocityX = phenomenon.m_HotspotVelocity.x,
+                VelocityZ = phenomenon.m_HotspotVelocity.z,
+            };
+            FillTiming(command, EntityManager.GetComponentData<global::Game.Events.Duration>(entity));
+            return command;
+        }
+
+        private void SendTracks(NativeArray<Entity> phenomena)
+        {
+            for (int i = 0; i < phenomena.Length; i++)
+                if (TryNamePrefab(phenomena[i], out Entity prefab, out string prefabName))
+                    Send(Mod.Service.Session,
+                        Describe(phenomena[i], prefabName, DisasterKind.PhenomenonTrack), "phenomenon track");
         }
 
         private void CaptureSurges(MultiplayerSession session)
@@ -233,7 +272,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             long start = duration.m_StartFrame;
             long end = duration.m_EndFrame;
             command.StartDelayFrames = (int)math.clamp(start - frame, 0, DisasterEventCommand.MaxFrames);
-            command.DurationFrames = (int)math.clamp(end - start, 0, DisasterEventCommand.MaxFrames);
+            command.DurationFrames = (int)math.clamp(end - math.max(start, frame), 0,
+                DisasterEventCommand.MaxFrames);
         }
 
         private bool Send(MultiplayerSession session, DisasterEventCommand command, string label)
@@ -319,6 +359,47 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 SyncLog.Detail(LogTopic.City, "DisasterSync realized weather " + detail + ".");
             }
             return true;
+        }
+
+        /// <summary>
+        /// Moves the nearest storm of that kind onto the host's path and clock. Its strength follows the clock
+        /// natively, which is also what switches its effects on and off.
+        /// </summary>
+        private void Follow(DisasterEventCommand command)
+        {
+            if (_livePhenomena.IsEmptyIgnoreFilter ||
+                !_prefabIndex.TryResolve(command.PrefabName, out Entity prefab)) return;
+
+            var wanted = new float3(command.PhenomenonX, command.PhenomenonY, command.PhenomenonZ);
+            Entity storm = Entity.Null;
+            float best = float.MaxValue;
+            using (NativeArray<Entity> storms = _livePhenomena.ToEntityArray(Allocator.Temp))
+                for (int i = 0; i < storms.Length; i++)
+                {
+                    if (EntityManager.GetComponentData<PrefabRef>(storms[i]).m_Prefab != prefab) continue;
+                    float distance = math.distancesq(wanted.xz, EntityManager
+                        .GetComponentData<global::Game.Events.WeatherPhenomenon>(storms[i]).m_PhenomenonPosition.xz);
+                    if (distance >= best) continue;
+                    best = distance;
+                    storm = storms[i];
+                }
+            if (storm == Entity.Null) return;
+
+            var phenomenon = EntityManager.GetComponentData<global::Game.Events.WeatherPhenomenon>(storm);
+            phenomenon.m_PhenomenonPosition = wanted;
+            phenomenon.m_HotspotPosition = new float3(command.HotspotX, command.HotspotY, command.HotspotZ);
+            phenomenon.m_HotspotVelocity = new float3(command.VelocityX, 0f, command.VelocityZ);
+            phenomenon.m_PhenomenonRadius = command.PhenomenonRadius;
+            phenomenon.m_HotspotRadius = command.HotspotRadius;
+            EntityManager.SetComponentData(storm, phenomenon);
+
+            global::Game.Events.Duration duration =
+                EntityManager.GetComponentData<global::Game.Events.Duration>(storm);
+            uint frame = _simulation.frameIndex;
+            // Once it has started, only the end still counts.
+            if (command.StartDelayFrames > 0) duration.m_StartFrame = frame + (uint)command.StartDelayFrames;
+            duration.m_EndFrame = frame + (uint)(command.StartDelayFrames + command.DurationFrames);
+            EntityManager.SetComponentData(storm, duration);
         }
 
         /// <summary>Initialization re-rolls a surge's intensity and duration; put the sender's values back.</summary>

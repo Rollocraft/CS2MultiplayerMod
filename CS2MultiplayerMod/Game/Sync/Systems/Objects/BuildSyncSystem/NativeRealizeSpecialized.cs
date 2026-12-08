@@ -3,6 +3,7 @@ using Game.Tools;
 using Unity.Entities;
 using Unity.Mathematics;
 using CS2MultiplayerMod.Game.Sync.Commands;
+using CS2MultiplayerMod.Game.Sync.Infrastructure;
 
 namespace CS2MultiplayerMod.Game.Sync.Systems
 {
@@ -26,8 +27,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     if (EntityManager.HasComponent<MovingObjectData>(prefab) ||
                         (definition.Kind == ObjectToolDefinitionKind.Object &&
                          definition.Original.Kind == PortableEntityKind.None &&
-                         EntityManager.HasComponent<SpawnableBuildingData>(prefab) &&
-                         !EntityManager.HasComponent<SignatureBuildingData>(prefab) &&
+                         Game17Types.IsZoneGrown(EntityManager, prefab) &&
                          !(specializedPlacement &&
                            IsAllowedSpecializedSpawnable(command, i, prefab))))
                     {
@@ -77,9 +77,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                               CreationFlags.Permanent)) != 0) return false;
 
             if (!_prefabIndex.TryResolve(root.PrefabName, out Entity rootPrefab)) return false;
-            bool directSpawnable =
-                EntityManager.HasComponent<SpawnableBuildingData>(rootPrefab) &&
-                !EntityManager.HasComponent<SignatureBuildingData>(rootPrefab);
+            bool directSpawnable = Game17Types.IsZoneGrown(EntityManager, rootPrefab);
             bool placeholder =
                 EntityManager.HasComponent<PlaceholderBuildingData>(rootPrefab) &&
                 EntityManager.HasComponent<BuildingData>(rootPrefab);

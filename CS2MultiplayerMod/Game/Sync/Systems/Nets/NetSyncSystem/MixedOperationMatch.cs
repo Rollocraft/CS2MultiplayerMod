@@ -71,8 +71,10 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                     Entity edge = edges.Entities[e];
                     Entity currentPrefab = EntityManager.GetComponentData<PrefabRef>(edge).m_Prefab;
                     Bezier4x3 live = edges.Curves[e].m_Bezier;
+                    // A recolor keeps prefab and curve, so the color decides whether it is done.
                     bool alreadyNew = currentPrefab == target.NewPrefab &&
-                                      MixedRunsForwardOnCurve(live, target.NewCurve);
+                                      MixedRunsForwardOnCurve(live, target.NewCurve) &&
+                                      Game17Types.EdgeHasColor(EntityManager, edge, target.Command.CustomColor);
                     if (alreadyNew) continue;
                     if (!MixedBothEndsOnCurve(live, target.OldCurve)) continue;
                     // A pipe or tunnel on the same line is another network, not this edit's target.
@@ -103,6 +105,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                         Course = course,
                         Invert = invert,
                         TargetIndex = t,
+                        Color = target.Command.CustomColor,
                     });
                     matchedEntities.Add(edge);
                     matchedCurves.Add(live);

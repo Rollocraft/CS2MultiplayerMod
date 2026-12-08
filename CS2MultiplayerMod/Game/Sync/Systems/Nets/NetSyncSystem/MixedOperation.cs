@@ -75,6 +75,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
             public Bezier4x3 Course;
             public bool Invert;
             public int TargetIndex;
+            public float[] Color;
         }
 
         private struct MixedMutationClaim
@@ -200,7 +201,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                 if (item.CommandId == NetDeleteCommand.Id)
                 {
                     NetDeleteCommand command = NetDeleteCommand.Decode(item.Body);
-                    if (!_prefabIndex.TryResolve(command.PrefabName, out Entity prefab))
+                    if (!_prefabIndex.TryResolveNet(command.PrefabName, out Entity prefab))
                     {
                         failure = "delete prefab '" + command.PrefabName + "' is unavailable";
                         deterministicFailure = true;
@@ -220,8 +221,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                 if (item.CommandId == NetReplaceCommand.Id)
                 {
                     NetReplaceCommand command = NetReplaceCommand.Decode(item.Body);
-                    if (!_prefabIndex.TryResolve(command.PrefabName, out Entity prefab) ||
-                        !EntityManager.HasComponent<NetData>(prefab) ||
+                    if (!_prefabIndex.TryResolveNet(command.PrefabName, out Entity prefab) ||
                         !EntityManager.HasComponent<NetGeometryData>(prefab))
                     {
                         failure = "replacement prefab '" + command.PrefabName + "' is unavailable";
@@ -243,8 +243,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                 }
 
                 NetPlacementCommand placement = NetPlacementCommand.Decode(item.Body);
-                if (!_prefabIndex.TryResolve(placement.PrefabName, out Entity placedPrefab) ||
-                    !EntityManager.HasComponent<NetData>(placedPrefab) ||
+                if (!_prefabIndex.TryResolveNet(placement.PrefabName, out Entity placedPrefab) ||
                     !EntityManager.HasComponent<NetGeometryData>(placedPrefab))
                 {
                     failure = "placement prefab '" + placement.PrefabName + "' is unavailable";
@@ -253,8 +252,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                 }
                 if (!string.IsNullOrEmpty(placement.SubPrefabName))
                 {
-                    if (!_prefabIndex.TryResolve(placement.SubPrefabName, out Entity subPrefab) ||
-                        !EntityManager.HasComponent<NetLaneData>(subPrefab))
+                    if (!_prefabIndex.TryResolveLane(placement.SubPrefabName, out Entity subPrefab))
                     {
                         failure = "lane prefab '" + placement.SubPrefabName + "' is unavailable";
                         deterministicFailure = true;

@@ -252,8 +252,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                             return;
                         }
 
-                        if (!_prefabIndex.TryResolve(command.PrefabName, out Entity prefab) ||
-                            !EntityManager.HasComponent<global::Game.Prefabs.NetData>(prefab) ||
+                        if (!_prefabIndex.TryResolveNet(command.PrefabName, out Entity prefab) ||
                             !EntityManager.HasComponent<global::Game.Prefabs.NetGeometryData>(prefab))
                         {
                             SyncLog.Warn(LogTopic.Nets,
@@ -263,8 +262,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                         }
                         if (!string.IsNullOrEmpty(command.SubPrefabName))
                         {
-                            if (!_prefabIndex.TryResolve(command.SubPrefabName, out Entity subPrefab) ||
-                                !EntityManager.HasComponent<global::Game.Prefabs.NetLaneData>(subPrefab))
+                            if (!_prefabIndex.TryResolveLane(command.SubPrefabName, out Entity subPrefab))
                             {
                                 SyncLog.Warn(LogTopic.Nets,
                                     "NetSync: native operation references unavailable lane prefab '" +
@@ -536,8 +534,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                                 "NetSync", out command))
                             continue;
 
-                        if (!_prefabIndex.TryResolve(command.PrefabName, out prefab) ||
-                            !EntityManager.HasComponent<global::Game.Prefabs.NetData>(prefab) ||
+                        if (!_prefabIndex.TryResolveNet(command.PrefabName, out prefab) ||
                             !EntityManager.HasComponent<global::Game.Prefabs.NetGeometryData>(prefab))
                         {
                             SyncLog.Warn(LogTopic.Nets, "NetSync realize: unavailable net prefab '" +

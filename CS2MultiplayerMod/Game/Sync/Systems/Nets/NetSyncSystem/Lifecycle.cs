@@ -244,6 +244,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
         {
             using (Diagnostics.SyncProfiler.Measure("NetSync"))
             {
+                if (_toolSystem != null) _netToolOptions.Release(_toolSystem.activeTool);
+
                 MultiplayerService service = Mod.Service;
                 if (service == null) return;
 

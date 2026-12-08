@@ -32,7 +32,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         {
             result = Entity.Null;
             if (source.Kind == PortableEntityKind.None) return true;
-            if (!_prefabIndex.TryResolve(source.PrefabName, out Entity prefab)) return false;
+            if (!TryResolvePortablePrefab(source.Kind, source.PrefabName, out Entity prefab)) return false;
 
             // Owner buffers first; geometry is the fallback.
             if (source.OwnerPath != null && source.OwnerPath.Length != 0 &&
@@ -59,6 +59,20 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             }
         }
 
+        private bool TryResolvePortablePrefab(PortableEntityKind kind, string name, out Entity prefab)
+        {
+            switch (kind)
+            {
+                case PortableEntityKind.Object:
+                    return _prefabIndex.TryResolveObject(name, out prefab);
+                case PortableEntityKind.NetNode:
+                case PortableEntityKind.NetEdge:
+                    return _prefabIndex.TryResolveNet(name, out prefab);
+                default:
+                    return _prefabIndex.TryResolve(name, out prefab);
+            }
+        }
+
         private bool TryResolveOwnerPath(PortableEntityRef source, Entity targetPrefab,
             out Entity result)
         {
@@ -68,7 +82,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 source.OwnerPath.Length > ObjectToolOperationCommand.MaxOwnerPathDepth)
                 return false;
 
-            if (!_prefabIndex.TryResolve(source.OwnerPrefabName, out Entity ownerPrefab))
+            if (!_prefabIndex.TryResolveObject(source.OwnerPrefabName, out Entity ownerPrefab))
                 return false;
             Entity cursor = FindPortableObject(ownerPrefab,
                 new float3(source.OwnerX, source.OwnerY, source.OwnerZ),
@@ -103,7 +117,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             out Entity result)
         {
             result = Entity.Null;
-            if (!_prefabIndex.TryResolve(step.PrefabName, out Entity prefab)) return false;
+            if (!TryResolvePortablePrefab(step.EntityKind, step.PrefabName, out Entity prefab)) return false;
 
             switch (step.BufferKind)
             {

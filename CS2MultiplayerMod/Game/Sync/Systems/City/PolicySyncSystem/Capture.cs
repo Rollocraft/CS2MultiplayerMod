@@ -21,6 +21,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             // Disabling a service upgrade is the "Out of Service" policy on the owned upgrade entity.
             ScanKind(session, now, _ownedUpgrades, EntityPolicyCommand.KindBuilding,
                 playerUpgradesOnly: true);
+            ScanServiceDistricts(session);
 
             // Swap: entities that vanished fall out of the cache automatically.
             var swap = _known;

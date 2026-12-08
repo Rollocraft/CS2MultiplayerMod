@@ -136,6 +136,11 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         private BuildSyncSystem _buildSync;
         private DeleteSyncSystem _deleteSync;
         private GrowableObserver _observer;
+        private SimulationSystem _simulation;
+        private global::Game.Notifications.IconCommandSystem _icons;
+        private ElectricityRoadConnectionGraphSystem _electricityRoads;
+        private WaterPipeRoadConnectionGraphSystem _waterRoads;
+        private EntityQuery _buildingSettings;
 
         private EntityQuery _createdBuildings;
         private EntityQuery _deletedBuildings;
@@ -152,6 +157,12 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 World.GetOrCreateSystemManaged<global::Game.Objects.SearchSystem>());
             _buildSync = World.GetOrCreateSystemManaged<BuildSyncSystem>();
             _deleteSync = World.GetOrCreateSystemManaged<DeleteSyncSystem>();
+
+            _simulation = World.GetOrCreateSystemManaged<SimulationSystem>();
+            _icons = World.GetOrCreateSystemManaged<global::Game.Notifications.IconCommandSystem>();
+            _electricityRoads = World.GetOrCreateSystemManaged<ElectricityRoadConnectionGraphSystem>();
+            _waterRoads = World.GetOrCreateSystemManaged<WaterPipeRoadConnectionGraphSystem>();
+            _buildingSettings = GetEntityQuery(ComponentType.ReadOnly<BuildingConfigurationData>());
 
             // A loaded world is not tagged Created, so a join never re-broadcasts the city.
             _createdBuildings = GetEntityQuery(new EntityQueryDesc
@@ -269,9 +280,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
         /// <summary>The prefab half only; see <see cref="IsAutonomousGrowable"/> for origin.</summary>
         private bool IsGrowablePrefab(Entity prefab) =>
-            prefab != Entity.Null && EntityManager.Exists(prefab) &&
-            EntityManager.HasComponent<SpawnableBuildingData>(prefab) &&
-            !EntityManager.HasComponent<SignatureBuildingData>(prefab);
+            Game17Types.IsZoneGrown(EntityManager, prefab);
 
         /// <summary>
         /// A simulation-grown zoned building; specialized-industry placements share the data, so origin
@@ -316,7 +325,6 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             byte flags = 0;
             if (EntityManager.HasComponent<Abandoned>(entity)) flags |= GrowableLifecycleCommand.StateAbandoned;
             if (EntityManager.HasComponent<Condemned>(entity)) flags |= GrowableLifecycleCommand.StateCondemned;
-            if (EntityManager.HasComponent<Destroyed>(entity)) flags |= GrowableLifecycleCommand.StateDestroyed;
             return flags;
         }
 

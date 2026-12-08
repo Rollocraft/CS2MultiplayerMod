@@ -3,13 +3,17 @@ using CS2MultiplayerMod.Core.Sync;
 
 namespace CS2MultiplayerMod.Game.Sync.Commands
 {
-    /// <summary>A drawn district or surface polygon: prefab name and full node ring.</summary>
+    /// <summary>A drawn district or surface polygon: prefab name, full node ring and surface layer.</summary>
     public sealed class AreaCreateCommand : ISimulationCommand
     {
         public const ushort Id = 10;
 
         public string PrefabName;
         public float[] NodeX, NodeY, NodeZ, NodeElevation;
+        /// <summary>1.7.0 surfaces: 0 = none (other areas, older builds), 1 = below lots, 2 = above lots.</summary>
+        public byte SurfaceLayer;
+
+        private const byte MaxSurfaceLayer = 2;
 
         public ushort CommandId => Id;
 
@@ -25,6 +29,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                 writer.WriteFloat(NodeZ[i]);
                 writer.WriteFloat(NodeElevation[i]);
             }
+            writer.WriteByte(SurfaceLayer);
         }
 
         public void Read(NetworkReader reader)
@@ -40,6 +45,15 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                 NodeZ[i] = WireGuard.ReadCoordinate(reader);
                 NodeElevation[i] = WireGuard.ReadFinite(reader);
             }
+            SurfaceLayer = ReadSurfaceLayer(reader);
+        }
+
+        internal static byte ReadSurfaceLayer(NetworkReader reader)
+        {
+            byte layer = reader.ReadByte();
+            if (layer > MaxSurfaceLayer)
+                throw new ProtocolException("Unknown surface layer " + layer + ".");
+            return layer;
         }
 
         public byte[] Encode()

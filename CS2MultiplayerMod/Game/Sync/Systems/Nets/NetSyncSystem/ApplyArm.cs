@@ -151,6 +151,12 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
             if (_forceUpdateField != null) _forceUpdateField.SetValue(tool, true);
         }
 
+        /// <summary>From the definition gate until ModificationEnd, while an armed batch may generate.</summary>
+        public void HoldNetToolOptions()
+        {
+            if (_pendingApply && _toolSystem != null) _netToolOptions.Hold(World, _toolSystem.activeTool);
+        }
+
         public void ForceActiveToolUpdate()
         {
             global::Game.Tools.ToolBaseSystem tool = _toolSystem != null ? _toolSystem.activeTool : null;

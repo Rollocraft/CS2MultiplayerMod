@@ -261,6 +261,11 @@ namespace CS2MultiplayerMod
             // the Employee/Worker graph after local matching.
             updateSystem.UpdateAfter<Game.Sync.Systems.CompanyStateBoundarySystem,
                 global::Game.Simulation.FindJobSystem>(SystemUpdatePhase.GameSimulation);
+            // Two counters, two registrations: each pass would show the local employment until corrected.
+            updateSystem.UpdateAfter<Game.Sync.Systems.EmploymentCorrectionSystem,
+                global::Game.Simulation.CountHouseholdDataSystem>(SystemUpdatePhase.GameSimulation);
+            updateSystem.UpdateAfter<Game.Sync.Systems.EmploymentCorrectionSystem,
+                global::Game.Simulation.CountWorkplacesSystem>(SystemUpdatePhase.GameSimulation);
             // The panel recomputes Production from efficiency factors that these two passes rewrite from local
             // state (stock and rounding; area depletion). Each correction follows its writer at its interval and
             // offset, hence two systems.
@@ -320,15 +325,20 @@ namespace CS2MultiplayerMod
             // After Modification2's event initialization places the disaster; its Created tag is gone next frame.
             updateSystem.UpdateAt<Game.Sync.Systems.DisasterSyncSystem>(SystemUpdatePhase.ModificationEnd);
             // A client's own ignitions exist from Modification2's event initialization (and the previous frame's
-            // spreads) until IgniteSystem applies them. Its own burn-downs are dropped here too, and once more at
-            // ToolUpdate for those the previous frame's simulation queued.
+            // spreads) until IgniteSystem applies them. Its own building losses and storm or flood exposures are
+            // dropped here too, the losses once more at ToolUpdate for those the previous frame's simulation queued.
             updateSystem.UpdateBefore<Game.Sync.Systems.FireIgniteGateSystem, global::Game.Events.IgniteSystem>(
                 SystemUpdatePhase.Modification4);
             // After IgniteSystem's barrier has put this frame's fires on their targets.
             updateSystem.UpdateAt<Game.Sync.Systems.FireSyncSystem>(SystemUpdatePhase.ModificationEnd);
+            updateSystem.UpdateAt<Game.Sync.Systems.BuildingDamageSyncSystem>(SystemUpdatePhase.ModificationEnd);
+            // Directly before the pass that removes a cleared ruin, at its interval.
+            updateSystem.UpdateBefore<Game.Sync.Systems.CollapseClearingBoundarySystem,
+                global::Game.Simulation.CollapsedBuildingSystem>(SystemUpdatePhase.GameSimulation);
             // ModificationEnd: an accident rolled during initialization still carries Created. Host capture and
             // client gating also run at ToolUpdate, before initialization, through SyncRealizeSystem.
             updateSystem.UpdateAt<Game.Sync.Systems.AccidentSyncSystem>(SystemUpdatePhase.ModificationEnd);
+            updateSystem.UpdateAt<Game.Sync.Systems.CrimeSyncSystem>(SystemUpdatePhase.ModificationEnd);
             // After the game's auto-name initialization fills a new name draw. ModificationEnd also runs while
             // paused and still sees the one-frame Created/Updated tags.
             updateSystem.UpdateAfter<Game.Sync.Systems.NameSyncSystem,

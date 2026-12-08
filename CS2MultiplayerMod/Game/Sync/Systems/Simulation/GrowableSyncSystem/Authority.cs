@@ -8,15 +8,15 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         /// <summary>
         /// Systems a client must not run: each decides from a per-machine random draw whether a zoned
         /// building exists. BuildingUpkeepSystem is held too: it can pick a level target or abandon a
-        /// building from locally drifting state.
+        /// building from locally drifting state. CollapsedBuildingSystem keeps running, since it also finishes
+        /// the collapse and calls the rescue; BuildingDamageSyncSystem decides when a ruin is cleared.
         /// </summary>
         private readonly LocalAuthorityHold _authority = new LocalAuthorityHold(
             "GrowableSync", "zoned-building authority", "zoned buildings", "growable authority",
             typeof(global::Game.Simulation.ZoneSpawnSystem),
             typeof(global::Game.Simulation.BuildingUpkeepSystem),
             typeof(global::Game.Simulation.CondemnedBuildingSystem),
-            typeof(global::Game.Simulation.DestroyAbandonedSystem),
-            typeof(global::Game.Simulation.CollapsedBuildingSystem));
+            typeof(global::Game.Simulation.DestroyAbandonedSystem));
 
         /// <summary>Idempotent; re-checked every frame because the game can re-enable held systems.</summary>
         private void ApplyLocalAuthority(MultiplayerSession session)

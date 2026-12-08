@@ -420,8 +420,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
             if (!_prefabIndex.TryResolve(entry.PrefabName,
                     candidate => EntityManager.HasComponent<BuildingPropertyData>(candidate) &&
-                                 EntityManager.HasComponent<SpawnableBuildingData>(candidate) &&
-                                 !EntityManager.HasComponent<SignatureBuildingData>(candidate),
+                                 Game17Types.IsZoneGrown(EntityManager, candidate),
                     out Entity hostPrefab) || hostPrefab == Entity.Null)
             {
                 // Non-growable workplaces are owned by the build/object channels.
@@ -730,7 +729,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             for (int i = 0; i < wantedCount; i++)
             {
                 if (_occupancy == null ||
-                    !_occupancy.TryResolveCompanyCitizen(wanted[i].CitizenId, out Entity citizen) ||
+                    !_occupancy.TryResolveNetworkCitizen(wanted[i].CitizenId, out Entity citizen) ||
                     citizen == Entity.Null || !EntityManager.Exists(citizen) ||
                     !EntityManager.HasComponent<Citizen>(citizen) ||
                     EntityManager.HasComponent<Deleted>(citizen))

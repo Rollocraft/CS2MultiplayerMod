@@ -141,6 +141,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             new Dictionary<ulong, Entity>();
         private readonly ConcurrentQueue<ulong> _hostHouseholdOrder = new ConcurrentQueue<ulong>();
         private readonly HashSet<ulong> _hostHouseholdOrderMembers = new HashSet<ulong>();
+        /// <summary>Captured families still on their way to their first home here.</summary>
+        private readonly HashSet<Entity> _hostAwaitingArrival = new HashSet<Entity>();
         private readonly Dictionary<ulong, ulong[]> _hostHouseholdCitizens =
             new Dictionary<ulong, ulong[]>();
 
@@ -310,8 +312,10 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             _propertyProcessing = World.GetOrCreateSystemManaged<PropertyProcessingSystem>();
             _properties = GetEntityQuery(new EntityQueryDesc
             {
-                All = SyncQuery.ReadOnly<Building, ResidentialProperty, Renter, PrefabRef,
+                All = SyncQuery.ReadOnly<Building, Renter, PrefabRef,
                     global::Game.Objects.Transform, UpdateFrame>(),
+                // Parks shelter the homeless.
+                Any = SyncQuery.ReadOnly<ResidentialProperty, global::Game.Buildings.Park>(),
                 None = SyncQuery.ReadOnly<Temp, Deleted, Owner>(),
             });
             _bootstrapHouseholds = GetEntityQuery(new EntityQueryDesc
@@ -327,15 +331,14 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     global::Game.Citizens.HouseholdMember, PrefabRef>(),
                 None = SyncQuery.ReadOnly<Deleted, Temp>(),
             });
-            // Homeless households on a client. Tourists and commuters are not ours; CurrentBuilding means
-            // still arriving.
+            // Families without a rented home on a client; those in a shelter are skipped one by one. Tourists and
+            // commuters are not ours; CurrentBuilding means still arriving.
             _unreachableHouseholds = GetEntityQuery(new EntityQueryDesc
             {
                 All = SyncQuery.ReadOnly<global::Game.Citizens.Household, PrefabRef>(),
-                None = SyncQuery.ReadOnly<PropertyRenter, global::Game.Citizens.HomelessHousehold,
-                    global::Game.Agents.MovingAway, global::Game.Citizens.CurrentBuilding,
-                    global::Game.Citizens.TouristHousehold, global::Game.Citizens.CommuterHousehold,
-                    Deleted, Temp>(),
+                None = SyncQuery.ReadOnly<PropertyRenter, global::Game.Agents.MovingAway,
+                    global::Game.Citizens.CurrentBuilding, global::Game.Citizens.TouristHousehold,
+                    global::Game.Citizens.CommuterHousehold, Deleted, Temp>(),
             });
             _departingHouseholds = GetEntityQuery(new EntityQueryDesc
             {
@@ -392,6 +395,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             if (session.Role == SessionRole.Host)
             {
                 _droppedPages += _propertyState.DropIncoming();
+                ScanHostArrivals();
                 if (_hostScanCadence.TryTakePartition(_simulationSystem.selectedSpeed,
                         UpdatePartitions, out int bucket))
                 {

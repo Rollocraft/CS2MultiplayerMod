@@ -1,3 +1,4 @@
+using Colossal.Mathematics;
 using Game.Common;
 using Game.Prefabs;
 using Game.Tools;
@@ -19,7 +20,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         /// </summary>
         private void RealizeObject(Entity prefab, float3 position, quaternion rotation, Entity attachParent,
             int randomSeed, float age, CreationFlags extraFlags = default(CreationFlags),
-            bool simulationSpawn = false)
+            bool simulationSpawn = false, Entity constructionSurface = default(Entity))
         {
             var random = new Unity.Mathematics.Random((uint)math.max(1, randomSeed));
 
@@ -60,7 +61,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 m_Position = position,
                 m_Rotation = rotation,
             };
-            RealizeOwnedSubElements(prefab, owner, ref random, simulationSpawn: simulationSpawn);
+            RealizeOwnedSubElements(prefab, owner, ref random, simulationSpawn: simulationSpawn,
+                constructionSurface: constructionSurface);
 
             // The parent's composition is re-selected only when Updated, and nothing else tags it here.
             if (attachParent != Entity.Null) NetAttachment.TagParentUpdated(EntityManager, attachParent);
@@ -70,13 +72,15 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         /// Builds a zoning-grown building: the same object definition with the Construction flag, but its
         /// connection nets use the spawner's recipe (<paramref name="simulationSpawn"/>).
         /// <paramref name="randomSeed"/> becomes its PseudoRandomSeed so the variant matches.
+        /// <paramref name="constructionSurface"/> covers the lot of a site until it is finished.
         /// </summary>
         internal void RealizeSimulationBuilding(Entity prefab, float3 position, quaternion rotation,
-            int randomSeed, bool underConstruction)
+            int randomSeed, bool underConstruction, Entity constructionSurface)
         {
             RealizeObject(prefab, position, rotation, Entity.Null, randomSeed, 0f,
                 underConstruction ? CreationFlags.Construction : default(CreationFlags),
-                simulationSpawn: true);
+                simulationSpawn: true,
+                constructionSurface: underConstruction ? constructionSurface : Entity.Null);
         }
 
         /// <summary>
@@ -85,9 +89,9 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         /// </summary>
         internal void RealizeOwnedSubElements(Entity prefab, OwnerDefinition owner,
             ref Unity.Mathematics.Random random, Entity lotOwner = default(Entity),
-            bool simulationSpawn = false)
+            bool simulationSpawn = false, Entity constructionSurface = default(Entity))
         {
-            RealizeSubAreas(prefab, owner, Entity.Null, ref random);
+            RealizeSubAreas(prefab, owner, Entity.Null, constructionSurface, ref random);
             RealizeSubNets(prefab, owner, Entity.Null, lotOwner, simulationSpawn, ref random);
         }
 
@@ -102,19 +106,25 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 m_Position = ownerTransform.m_Position,
                 m_Rotation = ownerTransform.m_Rotation,
             };
-            RealizeSubAreas(prefab, owner, ownerEntity, ref random);
+            RealizeSubAreas(prefab, owner, ownerEntity, Entity.Null, ref random);
             RealizeSubNets(prefab, owner, ownerEntity, lotOwner, simulationSpawn: false, ref random);
         }
 
-        /// <summary>Lot/area definitions per <see cref="SubArea"/>, with placeholder prefabs resolved safely.</summary>
+        /// <summary>
+        /// Lot/area definitions per <see cref="SubArea"/>, with placeholder prefabs resolved safely. A
+        /// <paramref name="constructionSurface"/> stands in for all finished surfaces, once over the whole
+        /// lot; completing the construction swaps the finished ones in.
+        /// </summary>
         private void RealizeSubAreas(Entity prefab, OwnerDefinition owner, Entity ownerEntity,
-            ref Unity.Mathematics.Random random)
+            Entity constructionSurface, ref Unity.Mathematics.Random random)
         {
             if (!EntityManager.HasBuffer<SubArea>(prefab)) return;
             DynamicBuffer<SubArea> subAreas = EntityManager.GetBuffer<SubArea>(prefab, isReadOnly: true);
             if (subAreas.Length == 0) return;
             DynamicBuffer<SubAreaNode> subAreaNodes = EntityManager.GetBuffer<SubAreaNode>(prefab, isReadOnly: true);
 
+            bool coversLot = constructionSurface != Entity.Null && EntityManager.HasComponent<BuildingData>(prefab);
+            bool lotCovered = false;
             NativeParallelHashMap<Entity, int> selectedSpawnables = default;
             try
             {
@@ -122,6 +132,13 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 {
                     SubArea subArea = subAreas[i];
                     Entity areaPrefab = subArea.m_Prefab;
+                    bool siteSurface = coversLot && IsSurfacePrefab(areaPrefab);
+                    if (siteSurface)
+                    {
+                        if (lotCovered) continue;
+                        areaPrefab = constructionSurface;
+                        lotCovered = true;
+                    }
 
                     int seed;
                     if (EntityManager.HasBuffer<PlaceholderObjectElement>(areaPrefab))
@@ -173,6 +190,11 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
                     DynamicBuffer<global::Game.Areas.Node> nodes =
                         EntityManager.AddBuffer<global::Game.Areas.Node>(areaDef);
+                    if (siteSurface)
+                    {
+                        AddLotRing(nodes, prefab, owner);
+                        continue;
+                    }
                     nodes.ResizeUninitialized(subArea.m_NodeRange.y - subArea.m_NodeRange.x + 1);
                     int src = ObjectToolBaseSystem.GetFirstNodeIndex(subAreaNodes, subArea.m_NodeRange);
                     int dst = 0;
@@ -193,6 +215,24 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             {
                 if (selectedSpawnables.IsCreated) selectedSpawnables.Dispose();
             }
+        }
+
+        private bool IsSurfacePrefab(Entity areaPrefab) =>
+            EntityManager.HasComponent<AreaGeometryData>(areaPrefab) &&
+            EntityManager.GetComponentData<AreaGeometryData>(areaPrefab).m_Type ==
+            global::Game.Areas.AreaType.Surface;
+
+        /// <summary>The building's lot corners as a closed, terrain-following ring.</summary>
+        private void AddLotRing(DynamicBuffer<global::Game.Areas.Node> nodes, Entity prefab, OwnerDefinition owner)
+        {
+            Quad3 lot = global::Game.Buildings.BuildingUtils.CalculateCorners(
+                new global::Game.Objects.Transform(owner.m_Position, owner.m_Rotation),
+                EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize);
+            nodes.Add(new global::Game.Areas.Node(lot.a, float.MinValue));
+            nodes.Add(new global::Game.Areas.Node(lot.b, float.MinValue));
+            nodes.Add(new global::Game.Areas.Node(lot.c, float.MinValue));
+            nodes.Add(new global::Game.Areas.Node(lot.d, float.MinValue));
+            nodes.Add(new global::Game.Areas.Node(lot.a, float.MinValue));
         }
 
         /// <summary>Every candidate has <see cref="SpawnableObjectData"/>; empty is false.</summary>

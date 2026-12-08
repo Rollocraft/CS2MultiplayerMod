@@ -56,6 +56,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems.Net
                     bool isLane = EntityManager.HasComponent<Lane>(entity);
                     bool isAggregate = EntityManager.HasComponent<Aggregate>(entity);
                     bool isArea = EntityManager.HasComponent<global::Game.Areas.Area>(entity);
+                    if (isEdge) ClearStrayReplace(entity, ref temp);
                     if (isNode || isEdge) netStructures++;
                     if (!isObject && !isNode && !isEdge && !isLane && !isAggregate && !isArea)
                     {

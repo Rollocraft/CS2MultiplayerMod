@@ -100,16 +100,21 @@ This project is not affiliated with, endorsed by, or sponsored by Colossal Order
 	<!--Link to the forum post where the mod can be discussed-->
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/mod-cs2-multiplayer.1944104/" />
 	<!--Version of the mod-->
-	<ModVersion Value="0.1.7.5" />
+	<ModVersion Value="1.7.0" />
 	<!--Recommended version of the base game to use the mod-->
-	<GameVersion Value="1.6.*" />
+	<GameVersion Value="1.7.*" />
 	<!--Dependency for the mod, can be set multiple times-->
 	<Dependency Id="" />
 	<!--Required DLC, can be set multiple times. Supported values are "Landmark Buildings", "San Fransisco Set", "Beach Properties", "Urban Promenades", "Modern Architecture"-->
 	<RequiredDLC Value="" />
 	<!--Change log for new version. Single line or multi line. Supports minimal markdown subset-->
 	<ChangeLog>
-		Fixed reloads after host autosaves and the fishing pier sync, added an own-risk toggle to the other mods warning
+		Version 1.7.0
+		Supports game version 1.7: park districts, park levels, fences, surface layers and service districts are synchronized.
+		Fixed a common cause of sudden world reloads, missing bus lines and houses losing their road connection.
+		Population and employment now match the host. Crime, storm damage and collapsing buildings are decided by the host.
+		Road grid previews of other players are shown in full, and the multiplayer menu loads even if another mod's interface fails.
+		The mod version now follows the game version, which is why it jumps from 0.1.7.5 to 1.7.0. Every player needs this version.
 	</ChangeLog>
 	<!--External link, can be set multiple times. supported types are "discord", "github", "youtube", "twitch", "x", "paypal", "patreon", "buymeacoffee", "kofi", "crowdin", "gitlab", "gofundme"-->
 	<ExternalLink Type="discord" Url="https://discord.gg/KFZTW2YSJt" />

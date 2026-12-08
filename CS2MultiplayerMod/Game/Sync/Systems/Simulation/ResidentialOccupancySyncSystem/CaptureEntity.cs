@@ -42,7 +42,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             if (!IsLiveProperty(property)) return false;
             Entity prefab = EntityManager.GetComponentData<PrefabRef>(property).m_Prefab;
             if (prefab == Entity.Null || !EntityManager.Exists(prefab) ||
-                !EntityManager.HasComponent<BuildingPropertyData>(prefab)) return false;
+                !EntityManager.HasComponent<BuildingData>(prefab)) return false;
             string prefabName = _prefabIndex.NameOf(prefab);
             if (string.IsNullOrEmpty(prefabName)) return false;
 
@@ -62,12 +62,10 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     EntityManager.HasComponent<TouristHousehold>(renter) ||
                     EntityManager.HasComponent<CommuterHousehold>(renter)) continue;
 
-                // A stale one-way Renter entry is not an occupant; a live household whose PropertyRenter names
-                // this property is, even if a component is briefly missing. Then fail the whole property rather
-                // than omit the family, which would read as a move-out.
-                if (!EntityManager.HasComponent<PropertyRenter>(renter) ||
-                    EntityManager.GetComponentData<PropertyRenter>(renter).m_Property != property)
-                    continue;
+                // A stale one-way Renter entry is not an occupant; a live household whose home is this property
+                // is, even if a component is briefly missing. Then fail the whole property rather than omit the
+                // family, which would read as a move-out.
+                if (HomeOf(renter) != property) continue;
                 if (!EntityManager.HasComponent<PrefabRef>(renter) ||
                     !EntityManager.HasBuffer<HouseholdCitizen>(renter) ||
                     !EntityManager.HasBuffer<Resources>(renter)) return false;
@@ -145,12 +143,11 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             EntityManager.HasComponent<PrefabRef>(renter) &&
             EntityManager.HasBuffer<HouseholdCitizen>(renter) &&
             EntityManager.HasBuffer<Resources>(renter) &&
-            EntityManager.HasComponent<PropertyRenter>(renter) &&
             !EntityManager.HasComponent<Deleted>(renter) &&
             !EntityManager.HasComponent<Temp>(renter) &&
             !EntityManager.HasComponent<TouristHousehold>(renter) &&
             !EntityManager.HasComponent<CommuterHousehold>(renter) &&
-            EntityManager.GetComponentData<PropertyRenter>(renter).m_Property == property;
+            HomeOf(renter) == property;
 
         private bool TryCaptureHousehold(Entity entity, out OccupancyHousehold result)
         {
@@ -166,7 +163,6 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             if (string.IsNullOrEmpty(prefabName)) return false;
 
             Household data = EntityManager.GetComponentData<Household>(entity);
-            PropertyRenter rented = EntityManager.GetComponentData<PropertyRenter>(entity);
             DynamicBuffer<Resources> resources = EntityManager.GetBuffer<Resources>(entity, true);
 
             DynamicBuffer<HouseholdCitizen> members =
@@ -211,6 +207,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
             if (!TryCaptureOwnedVehicles(entity, out string[] ownedVehicles)) return false;
 
+            if ((data.m_Flags & HouseholdFlags.MovedIn) == 0) _hostAwaitingArrival.Add(entity);
+
             bool hasTaxPayer = EntityManager.HasComponent<TaxPayer>(entity);
             TaxPayer taxPayer = hasTaxPayer
                 ? EntityManager.GetComponentData<TaxPayer>(entity)
@@ -222,7 +220,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 PrefabName = prefabName,
                 Flags = (byte)data.m_Flags,
                 Departing = EntityManager.HasComponent<global::Game.Agents.MovingAway>(entity),
-                Rent = Clamp(rented.m_Rent, 0, ResidentialOccupancySnapshot.MaxRent),
+                Rent = Clamp(RentOf(entity), 0, ResidentialOccupancySnapshot.MaxRent),
                 Savings = Clamp(data.m_Resources, -ResidentialOccupancySnapshot.MaxMoney,
                     ResidentialOccupancySnapshot.MaxMoney),
                 Money = Clamp(EconomyUtils.GetResources(Resource.Money, resources),

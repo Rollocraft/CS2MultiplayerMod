@@ -25,8 +25,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 Kind = isObject ? ObjectToolDefinitionKind.Object :
                     isNet ? ObjectToolDefinitionKind.NetCourse : ObjectToolDefinitionKind.Area,
                 PrefabIsNull = creation.m_Prefab == Entity.Null,
-                // Permanent is local execution policy, not intent; receivers refuse it.
-                CreationFlags = (uint)(creation.m_Flags & ~CreationFlags.Permanent),
+                CreationFlags = (uint)creation.m_Flags,
                 RandomSeed = creation.m_RandomSeed,
             };
             if (creation.m_Prefab != Entity.Null &&

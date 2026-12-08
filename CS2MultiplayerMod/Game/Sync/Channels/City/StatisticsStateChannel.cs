@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Game.City;
+using Game.Prefabs;
 using Game.Simulation;
 using Unity.Entities;
 using Unity.Jobs;
@@ -10,8 +11,9 @@ using CS2MultiplayerMod.Game.Sync.Infrastructure;
 namespace CS2MultiplayerMod.Game.Sync.Channels
 {
     /// <summary>
-    /// Cumulative event counters (deaths, births, moves, crime, mail, transport passengers and cargo), fed
-    /// through the game's own statistics event pipeline so the buffers stay consistent.
+    /// Event counters (deaths, births, moves, crime, mail, tourist income, transport passengers and cargo),
+    /// fed through the game's own statistics event pipeline so the buffers stay consistent, and the sampled
+    /// tourist and homeless counts, which each sample replaces whole.
     /// </summary>
     public sealed class StatisticsStateChannel : IStateChannel
     {
@@ -34,6 +36,9 @@ namespace CS2MultiplayerMod.Game.Sync.Channels
             StatisticType.CargoCountTrain,
             StatisticType.CargoCountShip,
             StatisticType.CargoCountAirplane,
+            StatisticType.TouristIncome,
+            StatisticType.TouristCount,
+            StatisticType.HomelessCount,
         };
 
         // Boardings are counted per PassengerType: parameter 0 citizens, 1 tourists.
@@ -126,7 +131,7 @@ namespace CS2MultiplayerMod.Game.Sync.Channels
                     int parameter = reader.ReadByte();
                     long hostValue = reader.ReadLong();
                     int key = Key(type, parameter);
-                    if (!SyncedKeys.Contains(key)) continue;
+                    if (!SyncedKeys.Contains(key) || SetSampled(em, stats, type, parameter, hostValue)) continue;
 
                     // Reconciling against the committed value also takes back this machine's own events,
                     // which it simulates as well (every ride is counted on both sides).
@@ -159,6 +164,27 @@ namespace CS2MultiplayerMod.Game.Sync.Channels
             {
                 WarnOnce("apply", ex);
             }
+        }
+
+        /// <summary>
+        /// A sampled count has no events to correct: the sample just taken is overwritten. False for a counter.
+        /// </summary>
+        private static bool SetSampled(EntityManager em, CityStatisticsSystem stats, StatisticType type,
+            int parameter, long value)
+        {
+            if (!stats.GetLookup().TryGetValue(new CityStatisticsSystem.StatisticsKey(type, parameter),
+                    out Entity statistic) || !em.HasBuffer<CityStatistic>(statistic)) return false;
+            Entity prefab = em.GetComponentData<PrefabRef>(statistic).m_Prefab;
+            if (em.GetComponentData<StatisticsData>(prefab).m_CollectionType != StatisticCollectionType.Point)
+                return false;
+
+            stats.CompleteWriters();
+            DynamicBuffer<CityStatistic> samples = em.GetBuffer<CityStatistic>(statistic);
+            if (samples.Length == 0) return true;
+            CityStatistic latest = samples[samples.Length - 1];
+            latest.m_TotalValue = value;
+            samples[samples.Length - 1] = latest;
+            return true;
         }
 
         private void WarnOnce(string stage, System.Exception ex)
