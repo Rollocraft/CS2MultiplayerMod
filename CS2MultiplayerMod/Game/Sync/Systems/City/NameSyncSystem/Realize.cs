@@ -85,6 +85,8 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 refresh = ApplyRandomIndices(target, command.RandomIndices);
                 if (command.TargetKind == EntityNameCommand.KindStreet)
                     HoldDraw(command, target, now);
+                else if (command.TargetKind == EntityNameCommand.KindDistrict)
+                    _districtDraws[target] = Describe(ReadRandomIndices(target));
             }
 
             // Makes the rendered label pick up the name, as the game's naming path does.

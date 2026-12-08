@@ -160,15 +160,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 if (_publishedAuto.TryGetValue(street, out string published) && published == stamp) continue;
                 _publishedAuto[street] = stamp;
 
-                Send(session, new EntityNameCommand
-                {
-                    TargetKind = kind,
-                    TargetPrefabName = prefabName,
-                    AnchorX = anchor.x, AnchorY = anchor.y, AnchorZ = anchor.z,
-                    SetsCustomName = false,
-                    CustomName = string.Empty,
-                    RandomIndices = indices,
-                }, "auto-name " + Describe(indices));
+                SendDraw(session, kind, prefabName, anchor, indices);
             }
         }
 
@@ -182,19 +174,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 for (int i = 0; i < entities.Length; i++)
                 {
                     int[] indices = ReadRandomIndices(entities[i]);
-                    if (indices.Length == 0) continue;
-
-                    if (!TryIdentify(entities[i], out byte kind, out string prefabName, out float3 anchor)) continue;
-
-                    Send(session, new EntityNameCommand
-                    {
-                        TargetKind = kind,
-                        TargetPrefabName = prefabName,
-                        AnchorX = anchor.x, AnchorY = anchor.y, AnchorZ = anchor.z,
-                        SetsCustomName = false,
-                        CustomName = string.Empty,
-                        RandomIndices = indices,
-                    }, "auto-name " + Describe(indices));
+                    if (indices.Length > 0) SendDistrictDraw(session, entities[i], indices);
                 }
             }
             finally
@@ -202,6 +182,53 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 entities.Dispose();
             }
         }
+
+        /// <summary>
+        /// Randomize Name (1.7.0) redraws a district or park in place, for any player. The typed name it
+        /// clears travels through <see cref="CollectClearedNames"/>.
+        /// </summary>
+        private void ScanDistrictDraws(MultiplayerSession session)
+        {
+            if (_districts.IsEmptyIgnoreFilter) return;
+
+            NativeArray<Entity> entities = _districts.ToEntityArray(Allocator.Temp);
+            try
+            {
+                for (int i = 0; i < entities.Length; i++)
+                {
+                    int[] indices = ReadRandomIndices(entities[i]);
+                    if (indices.Length == 0) continue;
+
+                    string draw = Describe(indices);
+                    bool known = _districtDraws.TryGetValue(entities[i], out string previous);
+                    if (known && previous == draw) continue;
+                    _districtDraws[entities[i]] = draw;
+                    if (known) SendDistrictDraw(session, entities[i], indices);
+                }
+            }
+            finally
+            {
+                entities.Dispose();
+            }
+        }
+
+        private void SendDistrictDraw(MultiplayerSession session, Entity district, int[] indices)
+        {
+            if (TryIdentify(district, out byte kind, out string prefabName, out float3 anchor))
+                SendDraw(session, kind, prefabName, anchor, indices);
+        }
+
+        private void SendDraw(MultiplayerSession session, byte kind, string prefabName, float3 anchor,
+            int[] indices) =>
+            Send(session, new EntityNameCommand
+            {
+                TargetKind = kind,
+                TargetPrefabName = prefabName,
+                AnchorX = anchor.x, AnchorY = anchor.y, AnchorZ = anchor.z,
+                SetsCustomName = false,
+                CustomName = string.Empty,
+                RandomIndices = indices,
+            }, "auto-name " + Describe(indices));
 
         private string StampOf(Entity street)
         {

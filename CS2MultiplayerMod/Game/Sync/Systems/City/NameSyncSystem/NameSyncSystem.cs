@@ -53,6 +53,9 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
         private readonly Dictionary<Entity, string> _knownNames = new Dictionary<Entity, string>();
         private readonly HashSet<Entity> _seen = new HashSet<Entity>();
         private readonly List<Entity> _dropped = new List<Entity>();
+
+        /// <summary>Last observed auto-name draw per district; a later change is a player's Randomize Name.</summary>
+        private readonly Dictionary<Entity, string> _districtDraws = new Dictionary<Entity, string>();
         private bool _primed;
         private long _lastScanMs;
         private long _lastRetryMs;
@@ -127,7 +130,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 None = SyncQuery.ReadOnly<Temp, Deleted>(),
             });
 
-            // Districts never merge, so their draw travels once; loaded worlds are not tagged Created.
+            // Districts never merge, so the host's draw travels once; loaded worlds are not tagged Created.
             _createdDistricts = GetEntityQuery(new EntityQueryDesc
             {
                 All = SyncQuery.ReadOnly<Created, RandomLocalizationIndex, Node, PrefabRef>(),
@@ -158,6 +161,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             if (_dirtyStreets.Count > 0) _dirtyStreets.Clear();
             // A replaced world: prime again instead of reporting everything as renamed.
             if (_knownNames.Count > 0) _knownNames.Clear();
+            if (_districtDraws.Count > 0) _districtDraws.Clear();
             if (_publishedAuto.Count > 0) _publishedAuto.Clear();
             _primed = false;
             _autoBaselined = false;
@@ -191,6 +195,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 if (now - _lastScanMs < ScanIntervalMs) return;
                 _lastScanMs = now;
                 ScanCustomNames(session);
+                ScanDistrictDraws(session);
             }
         }
 
