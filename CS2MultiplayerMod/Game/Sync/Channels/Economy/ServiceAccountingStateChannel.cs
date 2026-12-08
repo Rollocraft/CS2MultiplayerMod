@@ -147,19 +147,14 @@ namespace CS2MultiplayerMod.Game.Sync.Channels
                 for (int i = 0; i < ServiceAccountingSnapshot.FeeIncomeSources.Length; i++)
                 {
                     var source = ServiceAccountingSnapshot.FeeIncomeSources[i];
-                    int index = (int)source;
-                    if (index < 0 || index >= incomes.Length)
-                        throw new InvalidOperationException("Native service-income table is incomplete.");
-                    snapshot.SetIncome(source, incomes[index]);
+                    // An older game has no park sources; they stay 0.
+                    if (source < incomes.Length) snapshot.SetIncome(source, incomes[source]);
                 }
                 for (int i = 0;
                      i < ServiceAccountingSnapshot.FeeAndUpkeepExpenseSources.Length; i++)
                 {
                     var source = ServiceAccountingSnapshot.FeeAndUpkeepExpenseSources[i];
-                    int index = (int)source;
-                    if (index < 0 || index >= expenses.Length)
-                        throw new InvalidOperationException("Native service-expense table is incomplete.");
-                    snapshot.SetExpense(source, expenses[index]);
+                    if (source < expenses.Length) snapshot.SetExpense(source, expenses[source]);
                 }
 
                 snapshot.Write(writer);
