@@ -7,6 +7,51 @@ description: "Read the Cities: Skylines II Multiplayer Mod release notes, includ
 
 # Changelog
 
+## Version 1.7.0 - 2026-12-08
+
+This update supports game version 1.7 and its new parks, and fixes a common cause of sudden world reloads, missing bus lines and houses that lost their road connection. Population and employment now follow the host, and crime, storms and collapsing buildings do too. Every player needs this version, because the connection format changed.
+
+From now on the mod version follows the game version it is made for, which is why the number jumps from 0.1.7.5 to 1.7.0.
+
+### Game version 1.7
+
+* Park districts are synchronized: their name, policies, ticket price and budgets, as well as park experience, levels and the attractions they unlock.
+* Park income and upkeep are part of the shared city budget. On game version 1.7 the income and cost of all city services had stopped updating for clients, which is fixed too.
+* Fences are synchronized, including their color. Before, they never reached the other players.
+* Surfaces keep the layer they were drawn on, and swapping a building's lot surface with the Replace mode is synchronized.
+* You can assign service buildings to districts and park districts, and the other players see the same assignment.
+* Moving buildings and adding building upgrades works on game version 1.7 again.
+* The new park shops and restaurants are synchronized like any other building you place.
+
+### Sync fixes
+
+* Fixed parts of growing houses being sent along when a player placed something or painted trees at the same moment. This made the city reload, left out bus stops and the lines using them, and could build the driveways of houses twice, so that the houses suddenly showed a missing road connection. Houses that already have this problem in your city may have to be bulldozed once.
+* Fixed the population being lower for clients while the city grows, often by 40 to 100 people. New residents now count for everyone as soon as they arrive at home on the host.
+* The employment rate, the number of employed residents and the number of jobs are now the host's figures.
+* Attractiveness, tourist and homeless figures follow the host, and the number of tourists and commuters in the city is kept close to the host's.
+* Fixed the city reloading when a player built a road while another player had Ground or Quay selected in the Anarchy mod.
+* Fixed the city reloading when a player bulldozed the main building of a specialized industry area.
+* Building sites show the construction ground for clients as well.
+* Randomize Name on districts and parks is synchronized.
+
+### City life
+
+* Crimes, arrests and sentences are decided by the host.
+* Storms follow the host's path, and damage from storms, floods and collapsing buildings is the same for everyone.
+* Abandoned buildings look and behave the same for every player.
+* Divorces, new couples and homeless families who live in parks are synchronized.
+
+### Interface
+
+* The preview of another player's road grid is shown in full. Before, only the first eight pieces were visible.
+* The multiplayer menu now loads even if another mod's interface fails at startup. Before, the Multiplayer button and the in-game panel could be missing completely.
+* The new building popup closes by itself after a short time during a session, like the milestone popup, so a player who is away no longer keeps the game paused.
+
+### Compatibility
+
+* Game version 1.7.0f1 is marked as tested.
+* The check for other active mods works on game version 1.7 again.
+
 ## Version 0.1.7.5 - 2026-11-26
 
 This update stops the city from reloading every time the host's game autosaves, makes the open-water fishing pier travel to other players the same way as every other building upgrade, and lets you allow other mods at your own risk straight from the warning. Every player needs this version, because the connection format changed.
