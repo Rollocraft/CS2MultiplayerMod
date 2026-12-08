@@ -10,7 +10,6 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
     public sealed class OwnedSurfaceReplaceCommand : ISimulationCommand
     {
         public const ushort Id = 36;
-        private const byte MaxSurfaceLayer = 2;
 
         public string OwnerPrefabName;
         public float OwnerX, OwnerY, OwnerZ;
@@ -53,9 +52,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             NodeCount = reader.ReadShort();
             if (NodeCount < 3 || NodeCount > 4096)
                 throw new ProtocolException("Invalid lot surface node count " + NodeCount + ".");
-            SurfaceLayer = reader.ReadByte();
-            if (SurfaceLayer > MaxSurfaceLayer)
-                throw new ProtocolException("Unknown surface layer " + SurfaceLayer + ".");
+            SurfaceLayer = AreaCreateCommand.ReadSurfaceLayer(reader);
             if (reader.Remaining != 0)
                 throw new ProtocolException("Trailing bytes in lot surface replacement.");
         }

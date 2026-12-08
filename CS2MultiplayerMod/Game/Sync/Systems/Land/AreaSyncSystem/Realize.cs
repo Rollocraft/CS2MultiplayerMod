@@ -424,13 +424,13 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
 
         private void RealizeDeletes(List<AreaDeleteCommand> commands, long now)
         {
-            var targets = new List<(Entity prefab, float3 first, int count, string name)>();
+            var targets = new List<(Entity prefab, float3 first, int count, byte layer, string name)>();
             for (int i = 0; i < commands.Count; i++)
             {
                 if (_prefabIndex.TryResolve(commands[i].PrefabName, out Entity prefab))
                     targets.Add((prefab,
                         new float3(commands[i].NodeX, commands[i].NodeY, commands[i].NodeZ),
-                        commands[i].NodeCount, commands[i].PrefabName));
+                        commands[i].NodeCount, commands[i].SurfaceLayer, commands[i].PrefabName));
             }
             if (targets.Count == 0) return;
 
@@ -443,11 +443,12 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                     Entity candidatePrefab = EntityManager.GetComponentData<PrefabRef>(entities[i]).m_Prefab;
                     DynamicBuffer<Node> nodes = EntityManager.GetBuffer<Node>(entities[i], true);
                     if (nodes.Length == 0) continue;
+                    byte layer = Game17Types.ReadSurfaceLayer(EntityManager, entities[i]);
 
                     for (int t = targets.Count - 1; t >= 0; t--)
                     {
                         if (targets[t].prefab != candidatePrefab) continue;
-                        if (nodes.Length != targets[t].count) continue;
+                        if (nodes.Length != targets[t].count || layer != targets[t].layer) continue;
                         if (math.distancesq(targets[t].first, nodes[0].m_Position) > 4f) continue;
 
                         _guard.Mark(AreaDeleteKey(targets[t].name, nodes[0].m_Position), now);

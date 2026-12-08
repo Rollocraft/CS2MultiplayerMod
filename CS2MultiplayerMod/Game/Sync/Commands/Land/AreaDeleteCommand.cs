@@ -3,7 +3,7 @@ using CS2MultiplayerMod.Core.Sync;
 
 namespace CS2MultiplayerMod.Game.Sync.Commands
 {
-    /// <summary>"A player deleted this district/surface" - matched by prefab + first node.</summary>
+    /// <summary>"A player deleted this district/surface" - matched by prefab, first node and layer.</summary>
     public sealed class AreaDeleteCommand : ISimulationCommand
     {
         public const ushort Id = 11;
@@ -11,6 +11,8 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
         public string PrefabName;
         public float NodeX, NodeY, NodeZ;
         public int NodeCount;
+        /// <summary>Replace can swap only the layer, leaving the old and new surface otherwise identical.</summary>
+        public byte SurfaceLayer;
 
         public ushort CommandId => Id;
 
@@ -19,6 +21,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             writer.WriteString(PrefabName);
             writer.WriteFloat(NodeX); writer.WriteFloat(NodeY); writer.WriteFloat(NodeZ);
             writer.WriteInt(NodeCount);
+            writer.WriteByte(SurfaceLayer);
         }
 
         public void Read(NetworkReader reader)
@@ -28,6 +31,7 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
             NodeCount = reader.ReadInt();
             if (NodeCount < 0 || NodeCount > WireGuard.MaxItemCount)
                 throw new ProtocolException("Implausible node count: " + NodeCount + ".");
+            SurfaceLayer = AreaCreateCommand.ReadSurfaceLayer(reader);
         }
 
         public byte[] Encode()

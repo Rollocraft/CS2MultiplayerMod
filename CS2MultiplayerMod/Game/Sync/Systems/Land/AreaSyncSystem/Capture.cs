@@ -232,6 +232,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                         NodeY = nodes[0].m_Position.y,
                         NodeZ = nodes[0].m_Position.z,
                         NodeCount = nodes.Length,
+                        SurfaceLayer = Game17Types.ReadSurfaceLayer(EntityManager, entity),
                     };
                     session.SendCommand(0, AreaDeleteCommand.Id, command.Encode());
                 }

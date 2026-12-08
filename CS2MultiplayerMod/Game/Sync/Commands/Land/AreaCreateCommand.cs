@@ -45,9 +45,15 @@ namespace CS2MultiplayerMod.Game.Sync.Commands
                 NodeZ[i] = WireGuard.ReadCoordinate(reader);
                 NodeElevation[i] = WireGuard.ReadFinite(reader);
             }
-            SurfaceLayer = reader.ReadByte();
-            if (SurfaceLayer > MaxSurfaceLayer)
-                throw new ProtocolException("Unknown surface layer " + SurfaceLayer + ".");
+            SurfaceLayer = ReadSurfaceLayer(reader);
+        }
+
+        internal static byte ReadSurfaceLayer(NetworkReader reader)
+        {
+            byte layer = reader.ReadByte();
+            if (layer > MaxSurfaceLayer)
+                throw new ProtocolException("Unknown surface layer " + layer + ".");
+            return layer;
         }
 
         public byte[] Encode()
