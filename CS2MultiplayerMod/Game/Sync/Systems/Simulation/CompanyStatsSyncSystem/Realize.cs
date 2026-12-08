@@ -729,7 +729,7 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
             for (int i = 0; i < wantedCount; i++)
             {
                 if (_occupancy == null ||
-                    !_occupancy.TryResolveCompanyCitizen(wanted[i].CitizenId, out Entity citizen) ||
+                    !_occupancy.TryResolveNetworkCitizen(wanted[i].CitizenId, out Entity citizen) ||
                     citizen == Entity.Null || !EntityManager.Exists(citizen) ||
                     !EntityManager.HasComponent<Citizen>(citizen) ||
                     EntityManager.HasComponent<Deleted>(citizen))

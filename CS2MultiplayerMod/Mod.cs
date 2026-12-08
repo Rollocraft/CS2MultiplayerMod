@@ -333,6 +333,7 @@ namespace CS2MultiplayerMod
             // ModificationEnd: an accident rolled during initialization still carries Created. Host capture and
             // client gating also run at ToolUpdate, before initialization, through SyncRealizeSystem.
             updateSystem.UpdateAt<Game.Sync.Systems.AccidentSyncSystem>(SystemUpdatePhase.ModificationEnd);
+            updateSystem.UpdateAt<Game.Sync.Systems.CrimeSyncSystem>(SystemUpdatePhase.ModificationEnd);
             // After the game's auto-name initialization fills a new name draw. ModificationEnd also runs while
             // paused and still sees the one-frame Created/Updated tags.
             updateSystem.UpdateAfter<Game.Sync.Systems.NameSyncSystem,

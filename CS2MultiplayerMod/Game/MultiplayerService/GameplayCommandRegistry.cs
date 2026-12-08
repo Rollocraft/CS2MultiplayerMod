@@ -24,7 +24,7 @@ namespace CS2MultiplayerMod.Game
             ModTypeTableCommand.Id, ModStateCommand.Id,
             ObjectPlacementBatchCommand.Id, ObjectDeleteBatchCommand.Id,
             FireCommand.Id, AccidentCommand.Id, ServiceDistrictCommand.Id,
-            OwnedSurfaceReplaceCommand.Id, BuildingDamageCommand.Id,
+            OwnedSurfaceReplaceCommand.Id, BuildingDamageCommand.Id, CrimeCommand.Id,
         };
 
         internal static void Register(MultiplayerSession session) => session.AllowCommands(AllowedCommandIds);
@@ -73,6 +73,7 @@ namespace CS2MultiplayerMod.Game
                 case ServiceDistrictCommand.Id: return "service-districts";
                 case OwnedSurfaceReplaceCommand.Id: return "lot-surface-replace";
                 case BuildingDamageCommand.Id: return "building-damage";
+                case CrimeCommand.Id: return "crime";
                 default: return "unknown";
             }
         }
