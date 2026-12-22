@@ -45,7 +45,7 @@ def add_metadata(page: dict) -> dict:
     webpage = {"@type": "WebPage", "@id": canonical + "#webpage", "url": canonical,
                "name": title, "description": page["description"], "inLanguage": "en",
                "isPartOf": {"@id": website["@id"]},
-               "author": {"@type": "Person", "name": "Rollocraft", "url": "https://rollocraft.me/"}}
+               "author": {"@type": "Person", "name": "Rollocraft", "url": "https://rollocraft.github.io/"}}
     graph = [website, webpage]
     if page["slug"] != "index":
         breadcrumb = {"@type": "BreadcrumbList", "@id": canonical + "#breadcrumb",
@@ -256,7 +256,6 @@ def build() -> None:
                    "toc": [], "meta": {}, "content": Markup('<h1>Page not found</h1><p>This page could not be found. Search the documentation or return to the home page.</p><p><a class="btn btn--primary" href="' + CONFIG["url"] + '">Back to the documentation <span aria-hidden="true">↗</span></a></p>')})
         (stage / "404.html").write_text(template.render(config=CONFIG, page=missing, prefix=CONFIG["url"], previous=None, following=None), encoding="utf-8")
         (stage / ".nojekyll").touch()
-        (stage / "CNAME").write_text(urlsplit(CONFIG["url"]).netloc + "\n", encoding="utf-8")
         (stage / "robots.txt").write_text("User-agent: *\nAllow: /\nSitemap: " + CONFIG["url"] + "sitemap.xml\n", encoding="utf-8")
         sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
         sitemap += "".join("<url><loc>" + html.escape(urljoin(CONFIG["url"], p["url"])) + "</loc></url>" for p in ordered)

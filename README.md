@@ -7,7 +7,7 @@
 
 - [Discord Server](https://discord.gg/RjACPhd)
 - [Paradox Mods](https://mods.paradoxplaza.com/mods/150432/Windows)
-- [Changelog](https://cs2multiplayer.rollocraft.me/changelog/)
+- [Changelog](https://rollocraft.github.io/CS2MultiplayerMod/changelog/)
 
 ## Introduction
 
@@ -19,9 +19,9 @@ The mod is in active development, so bugs can still turn up - report anything yo
 
 - Cities: Skylines II (PC Version: Steam, XBox, Gamepass)
 - All players need to run the same version of the mod.
-- Players need also the same DLCs. Radio Station DLC are unaffected. Learn how to disable DLC: [Disabling DLC](https://cs2multiplayer.rollocraft.me/disable_dlc/)
-- No other mods, except the supported ones: Traffic, Road Speed Adjuster, Anarchy, Find It and Asset Icon Library. See [Mods and compatibility](https://cs2multiplayer.rollocraft.me/mods/).
-- Internet play: Steam Relay needs no setup. Direct connection needs the host's TCP port to be reachable (the mod asks the router to open it automatically), IPv6, or a VPN such as [Hamachi](https://cs2multiplayer.rollocraft.me/hamachi/).
+- Players need also the same DLCs. Radio Station DLC are unaffected. Learn how to disable DLC: [Disabling DLC](https://rollocraft.github.io/CS2MultiplayerMod/disable_dlc/)
+- No other mods, except the supported ones: Traffic, Road Speed Adjuster, Anarchy, Find It and Asset Icon Library. See [Mods and compatibility](https://rollocraft.github.io/CS2MultiplayerMod/mods/).
+- Internet play: Steam Relay needs no setup. Direct connection needs the host's TCP port to be reachable (the mod asks the router to open it automatically), IPv6, or a VPN such as [Hamachi](https://rollocraft.github.io/CS2MultiplayerMod/hamachi/).
 
 ## Installation
 
